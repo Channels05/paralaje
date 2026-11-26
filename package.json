@@ -1,0 +1,10 @@
+{
+  "name": "paralaje",
+  "private": true,
+  "description": "Cámara 3D en el celular. La función /api/decidir (Cloudflare Pages) consulta a Claude.",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  }
+}

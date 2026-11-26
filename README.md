@@ -17,12 +17,25 @@ Cámara 3D en el celular. Convierte fotos en **wigglegrams** y fotos 3D animadas
 
 ## Cómo funciona
 
-Todo corre en el navegador del usuario; las fotos no se suben a ningún servidor.
+Todo corre en el navegador del usuario; las fotos no se suben a ningún servidor, salvo que se active **Decidir los ajustes con Claude** (ver abajo).
 
 - `app.html` contiene la app completa (HTML, CSS y JavaScript sin framework).
 - Las IA corren en un Web Worker con [transformers.js](https://github.com/huggingface/transformers.js) y [onnxruntime-web](https://onnxruntime.ai/).
 - Las vistas se dibujan en la tarjeta gráfica con un shader WebGL2 de *ray marching* por capas (fondo rellenado, persona y primer plano). Si no hay WebGL2, se dibujan en el procesador.
 - `pwa/` tiene el manifiesto, los íconos, el service worker y las cabeceras de Cloudflare (`_headers`, con COOP/COEP para que la IA use varios núcleos).
+
+## Decisiones con Claude (opcional)
+
+En Capturar → 1 foto se puede activar **Decidir los ajustes con Claude**. La app manda una copia chica de la foto (768 px) y los datos que ya calculó a `functions/api/decidir.js`, una Cloudflare Pages Function que consulta a Claude (`claude-opus-5-5`, salida estructurada con zod). Claude elige el punto quieto, si el recorte de persona es válido (o recorta una mascota u objeto con SlimSAM), el movimiento, el relieve y la película. Si algo falla, se usan los ajustes automáticos.
+
+Necesita dos secretos en Cloudflare Pages (nunca en el código):
+
+```powershell
+npx wrangler pages secret put ANTHROPIC_API_KEY --project-name paralaje
+npx wrangler pages secret put PARALAJE_CLAVE --project-name paralaje
+```
+
+`PARALAJE_CLAVE` es una contraseña propia que se escribe una vez en la app, para que nadie más gaste el saldo de la API. Después de ponerlos, volver a publicar.
 
 ## Desarrollo
 
