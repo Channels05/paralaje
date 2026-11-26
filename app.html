@@ -1,0 +1,2928 @@
+<title>Paralaje</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Diseño: app de iOS con alma de cámara análoga. Tipografía del sistema (San Francisco en iPhone), fondo negro,
+   ajustes en listas agrupadas redondeadas, barra de pestañas translúcida abajo, controles nativos de iOS.
+   El color de acento es el naranjo del rotulado de los negativos (casi el naranjo de iOS); el rojo, para errores. */
+:root {
+  --bg: #000;
+  --group: #1c1c1e;            /* fondo de grupo (secondarySystemGroupedBackground) */
+  --group-2: #2c2c2e;          /* elevado */
+  --fill: rgba(118, 118, 128, 0.24);
+  --fill-2: rgba(118, 118, 128, 0.36);
+  --sep: rgba(84, 84, 88, 0.6);
+  --fg: #fff;
+  --muted: rgba(235, 235, 245, 0.6);
+  --faint: rgba(235, 235, 245, 0.3);
+  --tint: #ff9f0a;             /* naranjo de negativo / iOS */
+  --red: #ff453a;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "IBM Plex Mono", Menlo, Consolas, monospace;
+  --tabbar: 64px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+button, input, label.btn, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+
+.app {
+  max-width: 560px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 8px calc(var(--tabbar) + 28px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 16px;
+}
+section .app { padding-bottom: 0; }
+
+/* ---------- Título grande ---------- */
+.topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-top: 8px; }
+.logo { margin: 0; display: flex; align-items: baseline; gap: 10px; line-height: 1.1; }
+.logo-name { font-family: var(--font-display); font-weight: 700; font-size: 34px; letter-spacing: 0.01em; }
+.logo-edge { font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: var(--tint); }
+
+/* ---------- Barra de pestañas (abajo, translúcida) ---------- */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: center; gap: 0;
+  padding: 6px max(16px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(22, 22, 24, 0.78); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-top: 0.5px solid var(--sep);
+}
+.tabs button {
+  flex: 1 1 0; max-width: 160px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 0; background: none; padding: 4px 0; cursor: pointer; color: rgba(235, 235, 245, 0.55); font-size: 11px; font-weight: 500;
+}
+.tabs button svg { width: 26px; height: 26px; }
+.tabs button[aria-selected="true"] { color: var(--tint); }
+
+/* ---------- Capturar ---------- */
+.finder {
+  position: relative; width: 100%; max-width: 100%; aspect-ratio: 3 / 4; max-height: 62vh; margin: 0 auto;
+  background: #000; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--sep);
+}
+.finder video, .finder .ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.finder .ghost { opacity: 0.38; pointer-events: none; }
+.finder video.mirror { transform: scaleX(-1); }
+.flip {
+  position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 999px; border: 0; color: #fff; cursor: pointer; font-size: 14px; font-weight: 600;
+  background: rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+/* encuadre de cámara telemétrica: esquinas finas y parche de enfoque */
+.finder .guides {
+  position: absolute; inset: 7%; pointer-events: none; opacity: 0.7;
+  background:
+    linear-gradient(#fff, #fff) top left / 20px 1.5px no-repeat, linear-gradient(#fff, #fff) top left / 1.5px 20px no-repeat,
+    linear-gradient(#fff, #fff) top right / 20px 1.5px no-repeat, linear-gradient(#fff, #fff) top right / 1.5px 20px no-repeat,
+    linear-gradient(#fff, #fff) bottom left / 20px 1.5px no-repeat, linear-gradient(#fff, #fff) bottom left / 1.5px 20px no-repeat,
+    linear-gradient(#fff, #fff) bottom right / 20px 1.5px no-repeat, linear-gradient(#fff, #fff) bottom right / 1.5px 20px no-repeat;
+}
+.finder .guides::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16%; aspect-ratio: 4 / 3; transform: translate(-50%, -50%); border: 1px solid rgba(255, 159, 10, 0.8); border-radius: 3px; }
+.hud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: flex-end; font-size: 13px; font-weight: 600; pointer-events: none; }
+.hud span { background: rgba(0, 0, 0, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding: 5px 10px; border-radius: 999px; }
+.hud .count { font-family: var(--font-mono); color: var(--tint); }
+.cam-msg { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 28px; text-align: center; color: var(--muted); background: var(--group); font-size: 15px; }
+.cam-msg strong { color: var(--fg); font-size: 20px; font-weight: 700; }
+
+.strip { display: flex; gap: 6px; justify-content: center; }
+.slot { width: 48px; aspect-ratio: 3 / 4; border-radius: 8px; border: 1.5px dashed var(--fill-2); display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden; background: var(--group); }
+.slot img { width: 100%; height: 100%; object-fit: cover; }
+.slot.filled { border: 0; }
+
+/* disparador como el de la cámara del iPhone */
+.shoot-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+.shutter {
+  width: 76px; height: 76px; border-radius: 50%; border: 0; cursor: pointer; background: #fff;
+  box-shadow: 0 0 0 4px #000, 0 0 0 7.5px #fff; transition: transform 0.12s ease;
+}
+.shutter:active { transform: scale(0.9); }
+.shutter:disabled { opacity: 0.4; cursor: default; }
+.shoot-row .left { justify-self: start; }
+.shoot-row .right { justify-self: end; }
+.shoot-row #seg-n { grid-column: 1 / -1; justify-self: center; }
+.shoot-row .shutter { grid-column: 2; }
+
+/* ---------- Galería: grilla como Fotos ---------- */
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; border-radius: 12px; overflow: hidden; }
+.card { display: flex; flex-direction: column; background: var(--group); }
+.card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #000; cursor: pointer; }
+.card .meta { padding: 6px; display: grid; gap: 5px; font-size: 11px; color: var(--muted); }
+.card .meta .actions { gap: 4px; flex-wrap: nowrap; }
+.card .btn { padding: 5px 8px; font-size: 12px; border-radius: 8px; flex: 1 1 0; min-width: 0; }
+.card .btn.danger { color: var(--red); }
+.tool-on #out { cursor: crosshair; }
+
+/* control segmentado de iOS */
+.seg { display: inline-flex; flex-wrap: wrap; padding: 2px; border-radius: 9px; background: var(--fill); gap: 0; }
+.seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--fg); font-size: 13px; font-weight: 600; min-height: 30px; }
+.seg button[aria-pressed="true"] { background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04); }
+.seg.compact button { padding: 6px 11px; }
+
+/* interruptor de iOS (en vez de casilla) */
+.toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; color: var(--fg); font-size: 15px; }
+.toggle input {
+  -webkit-appearance: none; appearance: none; margin: 0; flex: none; position: relative; cursor: pointer;
+  width: 51px; height: 31px; border-radius: 16px; background: var(--fill-2); transition: background 0.2s;
+}
+.toggle input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06); transition: transform 0.2s; }
+.toggle input:checked { background: var(--tint); }
+.toggle input:checked::before { transform: translateX(20px); }
+.toggle input:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .toggle input, .toggle input::before, .shutter { transition: none; } }
+
+/* botones */
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 16px; border-radius: 12px; border: 0;
+  background: var(--fill); color: var(--tint); cursor: pointer; font-size: 16px; font-weight: 600; min-height: 44px;
+}
+.btn:active { opacity: 0.7; }
+.btn.primary { background: var(--tint); color: #000; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.hint { margin: 0; color: var(--muted); font-size: 14px; }
+.hint b { color: var(--fg); font-weight: 600; }
+details.tips { background: var(--group); border-radius: 12px; padding: 12px 16px; color: var(--muted); font-size: 14px; }
+details.tips summary { cursor: pointer; color: var(--fg); font-weight: 600; font-size: 16px; }
+details.tips ul { padding-left: 18px; margin: 10px 0 0; display: grid; gap: 8px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- Editar ---------- */
+.stage { position: relative; display: flex; justify-content: center; align-items: center; min-height: 200px; }
+.canvas-wrap { position: relative; line-height: 0; max-width: 100%; }
+#out { max-width: 100%; max-height: 62vh; border-radius: 16px; cursor: crosshair; touch-action: none; display: block; }
+.mark { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none; border: 1.5px solid var(--tint); border-radius: 4px; }
+.mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--tint); }
+
+/* sin foto: en Editar solo se ve el aviso */
+.empty { display: none; gap: 10px; padding: 32px 20px; text-align: center; border-radius: 16px; background: var(--group); }
+.empty .actions { justify-content: center; }
+.empty-title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 22px; }
+.no-photo #edit-empty { display: grid; }
+.no-photo #view-edit .stage, .no-photo #view-edit #edit-hint, .no-photo #view-edit .panel, .no-photo #view-edit #tool-bar,
+.no-photo #view-edit .app > .actions > :not(input) { display: none !important; }
+
+/* listas agrupadas de iOS: cada fila con su etiqueta a la izquierda */
+.panel { background: var(--group); border-radius: 12px; padding: 0; display: grid; gap: 0; overflow: hidden; }
+.panel > .row, .panel > p, .panel > .actions { padding: 11px 16px; min-height: 48px; }
+.panel > * + * { box-shadow: inset 16px 0.5px 0 0 var(--group), inset 0 0.5px 0 0 var(--sep); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.row > .label { font-size: 16px; color: var(--fg); min-width: 92px; }
+
+.views { display: flex; flex-wrap: wrap; gap: 6px; }
+.view-chip { border: 0; background: var(--fill); border-radius: 10px; padding: 6px 10px; cursor: pointer; font-family: var(--font-mono); font-size: 12px; color: var(--muted); text-align: left; line-height: 1.3; }
+.view-chip b { display: block; font-family: var(--font-body); font-weight: 600; color: var(--fg); font-size: 14px; }
+.view-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--tint); }
+.view-chip:disabled { cursor: default; }
+.pad { display: grid; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(2, 34px); gap: 4px; }
+.pad button { border: 0; background: var(--fill); color: var(--tint); border-radius: 8px; cursor: pointer; padding: 0; font-size: 16px; }
+.pad .up { grid-column: 2; grid-row: 1; }
+.pad .left { grid-column: 1; grid-row: 2; }
+.pad .down { grid-column: 2; grid-row: 2; }
+.pad .right { grid-column: 3; grid-row: 2; }
+
+input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; }
+.select { flex: 1 1 200px; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 0; background: var(--fill); color: var(--fg); font-size: 15px; }
+/* estado como aviso de iOS */
+.status { font-size: 14px; color: var(--muted); min-height: 1.2em; line-height: 1.4; padding: 12px 14px; border-radius: 12px; background: var(--group); }
+.status:empty { padding: 0; background: none; }
+.status.err { color: var(--red); }
+.status.ok { color: var(--fg); }
+.status.ok::before { content: "✓ "; color: var(--tint); font-weight: 700; }
+.badge { display: none; }
+</style>
+
+<div class="app">
+  <header class="topbar">
+    <h1 class="logo"><span class="logo-name">Paralaje</span><span class="logo-edge" aria-hidden="true">3D ▸ 400</span></h1>
+    <button id="install" class="btn" type="button" hidden>Instalar app</button>
+    <nav class="tabs" aria-label="Secciones">
+      <button id="tab-cap" type="button" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Capturar</span></button>
+      <button id="tab-edit" type="button" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Editar</span></button>
+      <button id="tab-gal" type="button" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Galería</span></button>
+    </nav>
+  </header>
+
+  <!-- ===== Capturar ===== -->
+  <section id="view-cap">
+    <div class="app" style="padding:0; gap:14px">
+      <div class="finder">
+        <video id="video" playsinline muted></video>
+        <button id="flip" class="flip" type="button" aria-label="Cambiar a la cámara frontal">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><path d="M9.5 13.5a3 3 0 0 0 5.2 1.6M14.5 12.5a3 3 0 0 0-5.2-1.6"/><path d="M14.9 15.6v-1.9h-1.9M9.1 10.4v1.9h1.9"/></svg>
+          <span id="flip-label">Trasera</span>
+        </button>
+        <img id="ghost" class="ghost" alt="" hidden>
+        <div class="guides"></div>
+        <div class="hud"><span id="hud-hint">Encuadra y dispara</span><span id="hud-count" class="count">1/3</span></div>
+        <div id="cam-msg" class="cam-msg" hidden>
+          <strong>La cámara en vivo no está disponible aquí</strong>
+          <span>El botón de disparo abre la cámara del teléfono. En «1 foto» basta una; con 3 o 4, muévete unos centímetros a la derecha entre cada foto.</span>
+        </div>
+      </div>
+
+      <div class="strip" id="strip" aria-label="Vistas capturadas"></div>
+
+      <div class="shoot-row">
+        <div class="left seg compact" id="seg-n" role="group" aria-label="Fotos por cada foto 3D">
+          <button type="button" data-n="1" aria-pressed="true" aria-label="1 foto, la IA crea el 3D">1 foto</button>
+          <button type="button" data-n="3" aria-pressed="false" aria-label="3 fotos moviéndote">3</button>
+          <button type="button" data-n="4" aria-pressed="false" aria-label="4 fotos moviéndote">4</button>
+          <button type="button" data-n="v" aria-pressed="false" aria-label="Video corto deslizando el teléfono">Video</button>
+        </div>
+        <button id="shutter" class="shutter" type="button" aria-label="Disparar"></button>
+        <label class="right toggle" for="burst"><input type="checkbox" id="burst"> Ráfaga</label>
+      </div>
+
+      <p class="hint" id="cap-hint-1"><b>1 foto:</b> dispara una vez y la IA calcula qué está cerca y qué está lejos para crear el movimiento 3D. Funciona mejor con el sujeto a 1–3 m y el fondo bien atrás.</p>
+      <div class="row" id="quality-row-cap">
+        <span class="label">Calidad IA</span>
+        <div class="seg seg-quality" role="group" aria-label="Calidad de la IA">
+          <button type="button" data-q="fast" aria-pressed="true">Rápida</button>
+          <button type="button" data-q="hq" aria-pressed="false">Alta</button>
+        </div>
+        <span class="hint">Alta da más detalle, pero la primera vez descarga ~100 MB más (y ~115 MB extra si el teléfono tiene WebGPU, para recortar mejor el pelo).</span>
+      </div>
+      <p class="hint" id="cap-hint-v" hidden><b>Video, el 3D más real:</b> toca el disparador y desliza el teléfono unos 10 cm hacia la derecha durante un segundo, sin girarlo. La app elige 6 cuadros del recorrido: nada lo inventa la IA.</p>
+      <p class="hint" id="cap-hint-n" hidden><b>Varias fotos, como una cámara 3D real:</b> el teléfono tiene un solo lente, así que tú haces de lentes. Toma la <b>vista 1</b>, desplaza el teléfono <b>unos 3 cm a la derecha</b> sin girarlo y vuelve a disparar. Si no te mueves, las fotos salen iguales y no hay efecto. La foto anterior queda de sombra para mantener la altura.</p>
+
+      <div class="actions">
+        <label class="btn" for="file-many">Importar fotos o escaneo</label>
+        <input type="file" id="file-many" accept="image/*,image/heic,image/heif,.heic,.heif" multiple class="visually-hidden">
+        <input type="file" id="file-cam" accept="image/*" capture="environment" class="visually-hidden">
+        <label class="btn" for="file-one">1 foto de la galería (IA)</label>
+        <label class="btn" for="file-video">Importar video</label>
+        <input type="file" id="file-video" accept="video/*" class="visually-hidden">
+        <input type="file" id="file-one" accept="image/*,image/heic,image/heif,.heic,.heif" class="visually-hidden file-one">
+        <button class="btn" id="reset-cap" type="button">Borrar vistas</button>
+      </div>
+
+      <details class="tips">
+        <summary>Cómo sacar una buena foto 3D</summary>
+        <ul>
+          <li>La separación total entre la primera y la última vista (la <b>base</b>) debería rondar <span class="mono">6–7 cm</span>, como tus ojos.</li>
+          <li>Regla del 1/30: lo más cercano debería estar a unas 30 veces la base. Con <span class="mono">6,5 cm</span>, a unos <span class="mono">2 m</span>.</li>
+          <li>Desplázate de lado sin girar el teléfono. Si giras, el fondo “nada” en vez de oscilar.</li>
+          <li>Con gente o cosas en movimiento usa <b>Ráfaga</b>: dispara una vez y desliza el teléfono a la derecha en un segundo.</li>
+          <li>Tres planos claros (adelante, sujeto, fondo) dan el efecto más fuerte.</li>
+          <li><b>Instalar:</b> en Android aparece el botón «Instalar app». En iPhone, abre la página en Safari y elige Compartir → «Agregar a inicio». Una vez descargadas las IA, funciona sin internet.</li>
+          <li><b>Desde 1 foto (IA)</b>: una IA estima la distancia de cada punto y crea las vistas. Si hay una persona, otra IA la recorta y una tercera reconstruye el fondo que queda detrás de ella, para poder moverla sin manchas. Funciona mejor con un sujeto claro sobre un fondo; las ramas finas y los vidrios pueden temblar. La primera vez descarga unos 62 MB.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+
+  <!-- ===== Editar ===== -->
+  <section id="view-edit" hidden>
+    <div class="app" style="padding:0; gap:14px">
+      <div class="empty" id="edit-empty">
+        <p class="empty-title">Sin foto cargada</p>
+        <p class="hint">Saca una en <b>Capturar</b>, o elige una foto o un escaneo de tu galería.</p>
+        <div class="actions">
+          <button class="btn primary" id="empty-cap" type="button">Ir a Capturar</button>
+          <label class="btn" for="file-one-2">1 foto (IA)</label>
+          <label class="btn" for="file-many-2">Importar</label>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="canvas-wrap">
+          <canvas id="out" width="600" height="800" aria-label="Vista previa del wigglegram"></canvas>
+          <div class="mark" id="mark" hidden></div>
+        </div>
+      </div>
+      <p class="hint" id="edit-hint">Toca el punto que debe quedar <b>quieto</b>. Lo que está delante y detrás oscilará alrededor de él.</p>
+
+      <div class="panel" id="tool-bar" hidden>
+        <p class="hint" id="tool-hint"></p>
+        <div class="row" id="brush-row">
+          <div class="seg" id="seg-brush" role="group" aria-label="Pincel">
+            <button type="button" data-brush="add" aria-pressed="true">Agregar</button>
+            <button type="button" data-brush="remove" aria-pressed="false">Quitar</button>
+          </div>
+          <input type="range" id="brush-size" min="1" max="12" step="0.5" value="4" aria-label="Tamaño del pincel">
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="tool-done" type="button">Listo</button>
+          <button class="btn" id="tool-cancel" type="button">Cancelar</button>
+          <button class="btn" id="tool-clear" type="button">Empezar de cero</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <span class="label">Modo</span>
+          <div class="seg" id="seg-mode" role="group" aria-label="Modo de vista">
+            <button type="button" data-mode="wiggle" aria-pressed="true">Animación</button>
+            <button type="button" data-mode="anaglyph" aria-pressed="false">Anaglifo</button>
+            <button type="button" data-mode="depthmap" aria-pressed="false" id="mode-depth" hidden>Profundidad</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="label">Vistas</span>
+          <div class="views" id="views"></div>
+        </div>
+
+        <div class="row" id="nudge-row">
+          <span class="label">Ajuste fino</span>
+          <div class="pad" role="group" aria-label="Mover la vista seleccionada">
+            <button class="up" type="button" data-dx="0" data-dy="-1" aria-label="Subir">↑</button>
+            <button class="left" type="button" data-dx="-1" data-dy="0" aria-label="Izquierda">←</button>
+            <button class="down" type="button" data-dx="0" data-dy="1" aria-label="Bajar">↓</button>
+            <button class="right" type="button" data-dx="1" data-dy="0" aria-label="Derecha">→</button>
+          </div>
+          <button class="btn" id="realign" type="button">Realinear</button>
+          <button class="btn" id="invert" type="button">Invertir orden</button>
+        </div>
+
+        <div class="row" id="split-row" hidden>
+          <span class="label">Una foto</span>
+          <button class="btn primary" id="depth-btn" type="button">Crear 3D con IA</button>
+          <span class="hint">o, si es un escaneo con vistas lado a lado, divídelo en</span>
+          <div class="seg" role="group" aria-label="Dividir en">
+            <button type="button" data-split="2" aria-pressed="false">2</button>
+            <button type="button" data-split="3" aria-pressed="false">3</button>
+            <button type="button" data-split="4" aria-pressed="false">4</button>
+          </div>
+        </div>
+
+        <div class="row" id="subject-row" hidden>
+          <span class="label">Sujeto</span>
+          <button class="btn" id="pick-btn" type="button">Tocar el sujeto</button>
+          <button class="btn" id="brush-btn" type="button">Corregir con pincel</button>
+        </div>
+        <div class="row" id="quality-row-edit" hidden>
+          <span class="label">Calidad IA</span>
+          <div class="seg seg-quality" role="group" aria-label="Calidad de la IA">
+            <button type="button" data-q="fast" aria-pressed="true">Rápida</button>
+            <button type="button" data-q="hq" aria-pressed="false">Alta</button>
+          </div>
+          <button class="btn" id="redo-ai" type="button">Rehacer con esta calidad</button>
+        </div>
+
+        <div class="row" id="motion-row" hidden>
+          <span class="label">Movimiento</span>
+          <div class="seg" id="seg-motion" role="group" aria-label="Tipo de movimiento 3D">
+            <button type="button" data-motion="wiggle" aria-pressed="true">Wiggle</button>
+            <button type="button" data-motion="smooth" aria-pressed="false">Suave</button>
+            <button type="button" data-motion="orbit" aria-pressed="false">Órbita</button>
+            <button type="button" data-motion="dolly" aria-pressed="false" id="motion-dolly">Dolly</button>
+          </div>
+        </div>
+
+        <div class="row" id="depth-row" hidden>
+          <span class="label">Relieve</span>
+          <input type="range" id="strength" min="1" max="10" step="0.5" value="5" aria-label="Cuánto se separan las vistas creadas por la IA">
+          <output id="strength-out" class="mono" for="strength">5 %</output>
+          <label class="toggle" for="use-person"><input type="checkbox" id="use-person" checked> Recortar persona</label>
+          <label class="toggle" for="use-inpaint"><input type="checkbox" id="use-inpaint" checked> Rellenar fondo</label>
+          <label class="toggle" for="bokeh"><input type="checkbox" id="bokeh"> Desenfocar fondo</label>
+        </div>
+
+        <div class="row" id="speed-row">
+          <span class="label">Velocidad</span>
+          <input type="range" id="speed" min="30" max="320" step="10" value="130" aria-label="Milisegundos por vista">
+          <output id="speed-out" class="mono" for="speed">130 ms</output>
+          <label class="toggle" for="pingpong"><input type="checkbox" id="pingpong" checked> Ida y vuelta</label>
+          <label class="toggle" for="hold"><input type="checkbox" id="hold" checked> Pausa en los extremos</label>
+        </div>
+        <div class="row">
+          <span class="label">A mano</span>
+          <label class="toggle" for="manual"><input type="checkbox" id="manual"> <span id="manual-label">Mover arrastrando el dedo o inclinando el celular</span></label>
+        </div>
+      </div>
+
+      <div class="panel" aria-label="Look analógico y formato">
+        <div class="row">
+          <span class="label">Película</span>
+          <select id="look" class="select" aria-label="Película">
+            <option value="none">Sin efecto</option>
+            <option value="portra">Portra 400 · cálida y suave</option>
+            <option value="gold">Gold 200 · amarilla y saturada</option>
+            <option value="cinestill">Cinestill 800T · fría con halo rojo</option>
+            <option value="hp5">HP5 · blanco y negro</option>
+          </select>
+        </div>
+        <div class="row" id="grain-row" hidden>
+          <span class="label">Grano</span>
+          <input type="range" id="grain" min="0" max="100" step="1" value="0" aria-label="Cantidad de grano">
+          <output id="grain-out" class="mono" for="grain">0</output>
+        </div>
+        <div class="row">
+          <span class="label">Borde</span>
+          <div class="seg" id="seg-border" role="group" aria-label="Borde">
+            <button type="button" data-border="none" aria-pressed="true">Sin borde</button>
+            <button type="button" data-border="negative" aria-pressed="false">Negativo</button>
+            <button type="button" data-border="print" aria-pressed="false">Copia</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Formato</span>
+          <div class="seg" id="seg-format" role="group" aria-label="Formato al guardar o compartir">
+            <button type="button" data-format="orig" aria-pressed="true">Original</button>
+            <button type="button" data-format="45" aria-pressed="false">4:5</button>
+            <button type="button" data-format="916" aria-pressed="false">9:16</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="share" type="button" hidden>Compartir</button>
+        <button class="btn primary" id="exp-gif" type="button">Guardar GIF</button>
+        <button class="btn" id="exp-vid" type="button">Guardar video</button>
+        <button class="btn primary" id="to-ai" type="button" hidden>Crear el 3D con IA desde la vista 1</button>
+        <button class="btn" id="smooth-ai" type="button" hidden>Suavizar con IA (vistas intermedias)</button>
+        <button class="btn" id="save-gal" type="button">Guardar en galería</button>
+        <button class="btn" id="go-cap" type="button">Sacar una nueva</button>
+        <label class="btn" for="file-many-2">Importar</label>
+        <input type="file" id="file-many-2" accept="image/*" multiple class="visually-hidden">
+        <label class="btn" for="file-one-2">Desde 1 foto (IA)</label>
+        <input type="file" id="file-one-2" accept="image/*,image/heic,image/heif,.heic,.heif" class="visually-hidden file-one">
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ===== Galería ===== -->
+  <section id="view-gal" hidden>
+    <div class="app" style="padding:0; gap:14px">
+      <p class="hint">Tus fotos 3D guardadas en este teléfono. Al abrir una vuelves a editarla (película, borde, movimiento) sin repetir la IA.</p>
+      <div class="gallery" id="gallery"></div>
+      <p class="hint" id="gal-empty" hidden>Todavía no guardas nada. En Editar, toca <b>Guardar en galería</b>.</p>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.js"></script>
+<!-- Módulo de IA: se ejecuta en un Web Worker (o en la página si no hay worker). No toca el DOM. -->
+<script type="text/plain" id="ai-module">
+const TJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+const ORT_DIR = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+const MIGAN_URL = "https://huggingface.co/andraniksargsyan/migan/resolve/main/migan_pipeline_v2.onnx";
+const MODELS = {
+  depth: "onnx-community/depth-anything-v2-small", // profundidad (27 MB)
+  depthHQ: "onnx-community/depth-anything-v2-base", // profundidad, calidad alta (102 MB q8 / 72 MB q4f16 en WebGPU)
+  person: "Xenova/modnet",                         // recorte de retratos (6,6 MB)
+  birefnet: "onnx-community/BiRefNet_lite-ONNX",   // recorte fino de pelo, calidad alta (115 MB fp16, solo WebGPU)
+  sam: "Xenova/slimsam-77-uniform",                // recorte por toque (cualquier sujeto)
+};
+const GPU_DTYPE = { depthHQ: "q4f16" };
+let T = null, gpuOk = null, ort = null, migan = null, sam = null, bi = null;
+const pipes = {};
+const tjs = async () => T || (T = await import(TJS));
+
+async function hasGPU() {
+  if (gpuOk !== null) return gpuOk;
+  // En iPhone/iPad la memoria es muy justa: la IA se queda en WASM (más lento, pero no se cae la página).
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return (gpuOk = false);
+  try { gpuOk = !!(self.navigator && navigator.gpu && (await navigator.gpu.requestAdapter())); } catch (e) { gpuOk = false; }
+  return gpuOk;
+}
+function progressFor(what, progress) {
+  const files = {};
+  return (p) => {
+    if (p.status !== "progress" || !p.total) return;
+    files[p.file] = [p.loaded, p.total];
+    let a = 0, b = 0; for (const k in files) { a += files[k][0]; b += files[k][1]; }
+    progress(`Descargando ${what}… ${(a / 1e6).toFixed(0)} de ${(b / 1e6).toFixed(0)} MB (solo la primera vez)`);
+  };
+}
+// Con WebGPU se usa el modelo en media precisión; si no hay o falla, WASM cuantizado (varios núcleos si la página está aislada).
+async function getPipe(kind, task, what, progress, forceWasm) {
+  const cur = pipes[kind];
+  if (cur && !(forceWasm && cur.__gpu)) return cur;
+  const t = await tjs();
+  if (!forceWasm && (await hasGPU())) {
+    try { const p = await t.pipeline(task, MODELS[kind], { device: "webgpu", dtype: GPU_DTYPE[kind] || "fp16", progress_callback: progressFor(what, progress) }); p.__gpu = true; return (pipes[kind] = p); }
+    catch (e) { /* sigue con WASM */ }
+  }
+  return (pipes[kind] = await t.pipeline(task, MODELS[kind], { device: "wasm", dtype: "q8", progress_callback: progressFor(what, progress) }));
+}
+async function runPipe(kind, task, what, progress, input) {
+  let p = await getPipe(kind, task, what, progress, false);
+  try { return await p(input); }
+  catch (e) { if (!p.__gpu) throw e; gpuOk = false; p = await getPipe(kind, task, what, progress, true); return p(input); }
+}
+const rgbRaw = async (img) => { const t = await tjs(); return new t.RawImage(img.data, img.width, img.height, 3); };
+const plain = (r) => ({ data: r.data, width: r.width, height: r.height, channels: r.channels });
+
+// Descarga con progreso y guarda en la caché del navegador.
+async function fetchModel(url, what, progress) {
+  let cache = null;
+  try { cache = await caches.open("paralaje-modelos"); const hit = await cache.match(url); if (hit) return await hit.arrayBuffer(); } catch (e) { cache = null; }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Descarga fallida (" + res.status + ")");
+  const total = Number(res.headers.get("content-length")) || 0;
+  let buf;
+  if (res.body && total) {
+    const reader = res.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length;
+      progress(`Descargando ${what}… ${(got / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB (solo la primera vez)`); }
+    const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    buf = all.buffer;
+  } else buf = await res.arrayBuffer();
+  try { if (cache) await cache.put(url, new Response(buf.slice(0))); } catch (e) { /* sin caché */ }
+  return buf;
+}
+
+export async function handle(task, p, progress) {
+  if (task === "ping") return { ok: true };
+  if (task === "depth") {
+    const kind = p.hq ? "depthHQ" : "depth";
+    const r = await runPipe(kind, "depth-estimation", p.hq ? "la IA de profundidad (calidad alta)" : "la IA de profundidad", progress, await rgbRaw(p.img));
+    return plain(r.depth);
+  }
+  if (task === "person") {
+    // Calidad alta con tarjeta gráfica: BiRefNet (mejor en el pelo). Si no hay WebGPU o falla, MODNet.
+    if (p.hq && (await hasGPU())) {
+      try {
+        const t = await tjs();
+        if (!bi) {
+          const progress_callback = progressFor("la IA de recorte fino (calidad alta)", progress);
+          bi = { model: await t.AutoModel.from_pretrained(MODELS.birefnet, { device: "webgpu", dtype: "fp16", progress_callback }), proc: await t.AutoProcessor.from_pretrained(MODELS.birefnet) };
+        }
+        const raw = await rgbRaw(p.img);
+        const { pixel_values } = await bi.proc(raw);
+        const { output_image } = await bi.model({ input_image: pixel_values });
+        const m = await t.RawImage.fromTensor(output_image[0].sigmoid().mul(255).to("uint8")).resize(p.img.width, p.img.height);
+        return { ...plain(m), hq: true };
+      } catch (e) { bi = null; /* sigue con MODNet */ }
+    }
+    const r = await runPipe("person", "background-removal", "la IA de recorte de personas", progress, await rgbRaw(p.img));
+    return plain(Array.isArray(r) ? r[0] : r);
+  }
+  if (task === "inpaint") {
+    if (!ort) { ort = await import(ORT_DIR + "ort.min.mjs"); ort.env.wasm.wasmPaths = ORT_DIR; }
+    if (!migan) { const buf = await fetchModel(MIGAN_URL, "la IA de relleno de fondo", progress); migan = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
+    progress("Rellenando el fondo detrás de la persona…");
+    const { img, mask, width: w, height: h } = p;
+    const out = await migan.run({ image: new ort.Tensor("uint8", img, [1, 3, h, w]), mask: new ort.Tensor("uint8", mask, [1, 1, h, w]) });
+    const r = out[migan.outputNames[0]];
+    return { data: r.data, dims: r.dims };
+  }
+  if (task === "samEmbed") {
+    const t = await tjs();
+    if (!sam) {
+      const progress_callback = progressFor("la IA para elegir sujetos", progress);
+      sam = { model: await t.SamModel.from_pretrained(MODELS.sam, { dtype: "q8", device: "wasm", progress_callback }), proc: await t.AutoProcessor.from_pretrained(MODELS.sam) };
+    }
+    progress("Analizando la foto para elegir el sujeto…");
+    sam.inputs = await sam.proc(await rgbRaw(p.img));
+    sam.emb = await sam.model.get_image_embeddings(sam.inputs);
+    return { ok: true };
+  }
+  if (task === "samMask") {
+    const t = await tjs();
+    const rs = sam.inputs.reshaped_input_sizes[0]; // [alto, ancho]
+    const pts = p.points;
+    const input_points = new t.Tensor("float32", pts.flatMap((q) => [q.x * rs[1], q.y * rs[0]]), [1, 1, pts.length, 2]);
+    const input_labels = new t.Tensor("int64", pts.map((q) => BigInt(q.label)), [1, 1, pts.length]);
+    const out = await sam.model({ ...sam.emb, input_points, input_labels });
+    const masks = await sam.proc.post_process_masks(out.pred_masks, sam.inputs.original_sizes, sam.inputs.reshaped_input_sizes);
+    const m = masks[0], H = m.dims[m.dims.length - 2], W = m.dims[m.dims.length - 1], N = H * W;
+    const sc = out.iou_scores.data; let best = 0;
+    for (let i = 1; i < sc.length; i++) if (sc[i] > sc[best]) best = i;
+    const res = new Uint8Array(N), md = m.data;
+    for (let i = 0; i < N; i++) res[i] = md[best * N + i] ? 255 : 0;
+    return { data: res, width: W, height: H, channels: 1 };
+  }
+  throw new Error("Tarea desconocida: " + task);
+}
+</script>
+<script>
+"use strict";
+(() => {
+const $ = (s) => document.querySelector(s);
+// iPhone/iPad (Safari limita la memoria total de los lienzos a unos cientos de MB) y teléfonos con poca RAM:
+// se trabaja con fotos y vistas más chicas, y menos vistas por movimiento.
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const LOW_MEM = IS_IOS || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+const MAX_SIDE = LOW_MEM ? 1280 : 1600; // resolución de trabajo
+const PREVIEW_SIDE = LOW_MEM ? 720 : 1080;
+const GIF_SIDE = 720;
+const VIDEO_SIDE = 1080;
+
+const S = {
+  frames: [], offsets: [], anchor: null, crop: null,
+  mode: "wiggle", speed: 130, pingpong: true, sel: 1,
+  nTarget: 1, captures: [], busy: false,
+  depth: null, // { src, D (0 lejos … 1 cerca), w, h, cs: [[x,y]…], motion, half, view } cuando las vistas las crea la IA
+  motion: "smooth", // último movimiento elegido para el 3D con IA (Suave: el más pulido; Wiggle queda para el look análogo)
+  facing: "environment", // cámara: "environment" (trasera) o "user" (frontal)
+  look: "none", grain: 0, border: "none", format: "orig", // look analógico y formato de salida
+  hold: true, // pausa en los extremos del movimiento
+  hq: (() => { try { return localStorage.getItem("paralaje-calidad") === "alta"; } catch (e) { return false; } })(), // calidad alta de la IA
+  lay: null, shared: null, // diseño de la vista previa y archivo ya preparado para compartir
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function setStatus(text, kind) {
+  const el = $("#status");
+  el.textContent = text || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+/* ---------------- Imágenes ---------------- */
+function toCanvas(src, w, h, maxSide = MAX_SIDE) {
+  const k = Math.min(1, maxSide / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  // willReadFrequently deja el lienzo en memoria normal: el navegador no lo vacía si la pestaña pasa a segundo plano.
+  c.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+function loadFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { const c = toCanvas(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); resolve(c); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo leer " + file.name)); };
+    img.src = url;
+  });
+}
+function thumbURL(c, side = 200) { return toCanvas(c, c.width, c.height, side).toDataURL("image/jpeg", 0.7); }
+
+/* ---------------- Alineación ---------------- */
+function grayRegion(canvas, x, y, w, h, scale = 1) {
+  let src = canvas;
+  if (scale !== 1) {
+    src = document.createElement("canvas");
+    src.width = Math.round(canvas.width * scale);
+    src.height = Math.round(canvas.height * scale);
+    src.getContext("2d").drawImage(canvas, 0, 0, src.width, src.height);
+  }
+  const ctx = src.getContext("2d", { willReadFrequently: true });
+  const d = ctx.getImageData(x, y, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = d[j + 3] ? 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2] : -1;
+  return { g, w, h, src };
+}
+// Busca dónde aparece el parche `tpl` (tw×th) dentro de `img`, probando desplazamientos (dx,dy) alrededor de (ox,oy).
+function bestMatch(tpl, tw, th, img, iw, ih, ox, oy, rx, ry) {
+  let mt = 0; for (let i = 0; i < tpl.length; i++) mt += tpl[i];
+  mt /= tpl.length;
+  const t = new Float32Array(tpl.length);
+  for (let i = 0; i < tpl.length; i++) t[i] = tpl[i] - mt;
+  let best = Infinity, bx = 0, by = 0;
+  for (let dy = -ry; dy <= ry; dy++) {
+    const y0 = oy + dy; if (y0 < 0 || y0 + th > ih) continue;
+    for (let dx = -rx; dx <= rx; dx++) {
+      const x0 = ox + dx; if (x0 < 0 || x0 + tw > iw) continue;
+      let m = 0, bad = false;
+      for (let y = 0; y < th && !bad; y++) {
+        const row = (y0 + y) * iw + x0;
+        for (let x = 0; x < tw; x++) { const v = img[row + x]; if (v < 0) { bad = true; break; } m += v; }
+      }
+      if (bad) continue;
+      m /= tpl.length;
+      let s = 0;
+      for (let y = 0, k = 0; y < th; y++) {
+        const row = (y0 + y) * iw + x0;
+        for (let x = 0; x < tw; x++, k++) s += Math.abs(t[k] - (img[row + x] - m));
+        if (s >= best) break;
+      }
+      if (s < best) { best = s; bx = dx; by = dy; }
+    }
+  }
+  return { dx: bx, dy: by };
+}
+function matchFrame(f0, fi, anchor) {
+  // 1) búsqueda gruesa en una versión pequeña
+  const s = 320 / f0.width;
+  const a = grayRegion(f0, 0, 0, Math.round(f0.width * s), Math.round(f0.height * s), s);
+  const b = grayRegion(fi, 0, 0, Math.round(fi.width * s), Math.round(fi.height * s), s);
+  const r = 14, tw = 2 * r + 1;
+  const cx = Math.min(Math.max(Math.round(anchor.x * s), r), a.w - r - 1);
+  const cy = Math.min(Math.max(Math.round(anchor.y * s), r), a.h - r - 1);
+  const tpl = new Float32Array(tw * tw);
+  for (let y = 0; y < tw; y++) for (let x = 0; x < tw; x++) tpl[y * tw + x] = a.g[(cy - r + y) * a.w + (cx - r + x)];
+  const coarse = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, Math.round(a.w * 0.3), Math.round(a.h * 0.1));
+  let gx = Math.round(coarse.dx / s), gy = Math.round(coarse.dy / s);
+  // 2) ajuste fino a resolución completa
+  const R = 32, TW = 2 * R + 1, k = Math.ceil(1 / s) + 2;
+  const ax = Math.min(Math.max(Math.round(anchor.x), R), f0.width - R - 1);
+  const ay = Math.min(Math.max(Math.round(anchor.y), R), f0.height - R - 1);
+  const T = grayRegion(f0, ax - R, ay - R, TW, TW).g;
+  const W = TW + 2 * k;
+  const reg = grayRegion(fi, ax - R + gx - k, ay - R + gy - k, W, W).g;
+  const fine = bestMatch(T, TW, TW, reg, W, W, k, k, k, k);
+  return { x: gx + fine.dx, y: gy + fine.dy };
+}
+function computeCrop() {
+  const f = S.frames;
+  let x0 = 0, y0 = 0, x1 = f[0].width, y1 = f[0].height;
+  f.forEach((fr, i) => {
+    const o = S.offsets[i];
+    x0 = Math.max(x0, -o.x); y0 = Math.max(y0, -o.y);
+    x1 = Math.min(x1, fr.width - o.x); y1 = Math.min(y1, fr.height - o.y);
+  });
+  S.crop = { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(8, y1 - y0) };
+}
+function align() {
+  if (S.depth) {
+    // Vistas sintéticas: el desplazamiento en el punto quieto se conoce exacto.
+    const d = S.depth, ax = Math.min(d.w - 1, Math.max(0, Math.round(S.anchor.x))), ay = Math.min(d.h - 1, Math.max(0, Math.round(S.anchor.y)));
+    // focus: profundidad que queda quieta. Con persona se pone entre ella y el fondo, para que la escena
+    // gire alrededor del sujeto (persona y fondo se mueven en sentidos opuestos) en vez de arrastrar el fondo.
+    const z = d.focus != null ? d.focus : d.D[ay * d.w + ax], [x0, y0] = d.cs[0];
+    S.offsets = d.cs.map(([cx, cy]) => ({ x: Math.round((x0 - cx) * d.half * z), y: Math.round((y0 - cy) * d.half * z) }));
+    computeCrop();
+    return;
+  }
+  S.offsets =S.frames.map((f, i) => (i === 0 ? { x: 0, y: 0 } : matchFrame(S.frames[0], f, S.anchor)));
+  computeCrop();
+}
+
+/* ---------------- Render ---------------- */
+const out = $("#out");
+const octx = out.getContext("2d");
+function drawFrame(ctx, i, w, h, x = 0, y = 0) {
+  const f = S.frames[i], o = S.offsets[i], c = S.crop;
+  ctx.drawImage(f, c.x + o.x, c.y + o.y, c.w, c.h, x, y, w, h);
+}
+
+/* ---------------- Look analógico ---------------- */
+// Curvas por canal [entrada, salida], saturación, grano y viñeta por defecto de cada película.
+const LOOKS = {
+  none: null,
+  portra: { r: [[0, 16], [64, 76], [128, 140], [192, 203], [255, 246]], g: [[0, 13], [64, 70], [128, 132], [192, 196], [255, 243]], b: [[0, 18], [64, 66], [128, 122], [192, 182], [255, 230]], sat: 0.86, grain: 25, vig: 0.16 },
+  gold: { r: [[0, 10], [64, 72], [128, 146], [192, 213], [255, 252]], g: [[0, 8], [64, 64], [128, 134], [192, 201], [255, 246]], b: [[0, 4], [64, 48], [128, 106], [192, 170], [255, 224]], sat: 1.14, grain: 30, vig: 0.22 },
+  cinestill: { r: [[0, 6], [64, 56], [128, 124], [192, 198], [255, 252]], g: [[0, 14], [64, 66], [128, 130], [192, 196], [255, 248]], b: [[0, 28], [64, 84], [128, 144], [192, 204], [255, 252]], sat: 0.96, grain: 36, vig: 0.2, halation: true },
+  hp5: { bw: true, y: [[0, 12], [48, 34], [128, 128], [208, 224], [255, 250]], grain: 48, vig: 0.26 },
+};
+const lutCache = new Map();
+function lut(points) {
+  const key = JSON.stringify(points);
+  if (lutCache.has(key)) return lutCache.get(key);
+  const t = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) {
+    let k = 0; while (k < points.length - 2 && v > points[k + 1][0]) k++;
+    const [x0, y0] = points[k], [x1, y1] = points[k + 1];
+    t[v] = y0 + ((v - x0) * (y1 - y0)) / Math.max(1, x1 - x0);
+  }
+  lutCache.set(key, t);
+  return t;
+}
+// Aplica la película sobre el rectángulo (x, y, w, h). El grano depende de `seed`: cada vista tiene su propio grano.
+function applyLook(ctx, x, y, w, h, seed) {
+  const L = LOOKS[S.look];
+  if (!L) return;
+  if (L.halation) {
+    // Halo rojo alrededor de las luces fuertes, típico de la Cinestill (película sin capa antihalo).
+    const s = document.createElement("canvas"); s.width = Math.max(1, Math.round(w / 12)); s.height = Math.max(1, Math.round(h / 12));
+    const sc = s.getContext("2d", { willReadFrequently: true });
+    sc.drawImage(ctx.canvas, x, y, w, h, 0, 0, s.width, s.height);
+    const hd = sc.getImageData(0, 0, s.width, s.height), p = hd.data;
+    for (let j = 0; j < p.length; j += 4) { const l = 0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2], v = Math.max(0, l - 190) / 65; p[j] = 255 * v; p[j + 1] = 45 * v; p[j + 2] = 20 * v; }
+    sc.putImageData(hd, 0, 0);
+    ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = 0.7; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(s, x, y, w, h); ctx.restore();
+  }
+  const im = ctx.getImageData(x, y, w, h), d = im.data, rnd = rng(seed * 7919);
+  const amp = (S.grain / 100) * 46, vig = L.vig, cx = w / 2, cy = h / 2, inv = 1 / (cx * cx + cy * cy);
+  const R = L.bw ? null : lut(L.r), G = L.bw ? null : lut(L.g), B = L.bw ? null : lut(L.b), Y = L.bw ? lut(L.y) : null, sat = L.sat || 1;
+  for (let yy = 0, j = 0; yy < h; yy++) {
+    const dy = yy - cy;
+    for (let xx = 0; xx < w; xx++, j += 4) {
+      let r, g, b;
+      if (Y) { r = g = b = Y[(0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]) | 0]; }
+      else {
+        r = R[d[j]]; g = G[d[j + 1]]; b = B[d[j + 2]];
+        const l = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+      }
+      const dx = xx - cx, f = 1 - vig * (dx * dx + dy * dy) * inv;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const n = amp ? (rnd() - 0.5) * 2 * amp * (1 - Math.abs(lum - 128) / 190) : 0; // grano: más en los medios tonos
+      d[j] = r * f + n; d[j + 1] = g * f + n; d[j + 2] = b * f + n;
+    }
+  }
+  ctx.putImageData(im, x, y);
+}
+
+/* ---------------- Bordes ---------------- */
+// Márgenes de cada borde, proporcionales al lado mayor de la imagen.
+function borderPads(kind, iw, ih) {
+  const Lg = Math.max(iw, ih);
+  if (kind === "negative") {
+    const m = Math.round(0.035 * Lg), t = Math.round(0.085 * Lg); // t: franjas con perforaciones
+    return ih >= iw ? { l: t, r: t, t: m, b: m } : { l: m, r: m, t: t, b: t };
+  }
+  if (kind === "print") { const p = Math.round(0.045 * Lg); return { l: p, r: p, t: p, b: Math.round(0.13 * Lg) }; }
+  return { l: 0, r: 0, t: 0, b: 0 };
+}
+// Tamaño final (imagen + borde) que cabe en maxSide.
+function layoutFor(maxSide, even, kind) {
+  const c = S.crop;
+  const p0 = borderPads(kind, c.w, c.h);
+  const k = Math.min(1, maxSide / Math.max(c.w + p0.l + p0.r, c.h + p0.t + p0.b));
+  const iw = Math.max(8, Math.round(c.w * k)), ih = Math.max(8, Math.round(c.h * k));
+  const p = borderPads(kind, iw, ih);
+  let W = iw + p.l + p.r, H = ih + p.t + p.b;
+  if (even) { W += W % 2; H += H % 2; }
+  return { kind, W, H, x: p.l, y: p.t, iw, ih };
+}
+function drawBorder(ctx, lay, frameNo) {
+  const { kind, W, H, x, y, iw, ih } = lay;
+  if (kind === "negative") {
+    ctx.fillStyle = "#0d0b0a"; ctx.fillRect(0, 0, W, H);
+    const vertical = ih >= iw, Lg = Math.max(iw, ih), t = vertical ? x : y;
+    // Perforaciones, en las dos franjas a lo largo de la película.
+    const hl = 0.5 * t, hw = 0.34 * t, step = 0.92 * t, rad = 0.08 * t;
+    ctx.fillStyle = "#d8d0c0";
+    const len = vertical ? H : W;
+    for (let s = step * 0.35; s < len - hl * 0.5; s += step) {
+      for (const side of [0, 1]) {
+        const off = side ? (vertical ? W - t : H - t) : 0;
+        const a = off + (t - hw) / 2;
+        ctx.beginPath();
+        if (vertical) ctx.roundRect(a, s, hw, hl, rad); else ctx.roundRect(s, a, hl, hw, rad);
+        ctx.fill();
+      }
+    }
+    // Rotulado del borde, en naranjo como en los negativos de color.
+    const m = vertical ? y : x, fs = Math.max(8, Math.round(0.42 * m));
+    ctx.fillStyle = "#f0a044"; ctx.font = `600 ${fs}px "IBM Plex Mono", ui-monospace, monospace`; ctx.textBaseline = "middle";
+    const n = 10 + (frameNo || 0);
+    const label = `PARALAJE 3D 400`, num = `▸ ${n}   ${n}A`;
+    ctx.save();
+    if (vertical) {
+      ctx.textAlign = "left"; ctx.fillText(label, x + 0.02 * Lg, m / 2);
+      ctx.textAlign = "right"; ctx.fillText(num, x + iw - 0.02 * Lg, H - m / 2);
+    } else {
+      ctx.translate(m / 2, y + ih - 0.02 * Lg); ctx.rotate(-Math.PI / 2); ctx.textAlign = "left"; ctx.fillText(label, 0, 0);
+    }
+    ctx.restore();
+  } else if (kind === "print") {
+    ctx.fillStyle = "#f3efe6"; ctx.fillRect(0, 0, W, H);
+    const Lg = Math.max(iw, ih), fs = Math.max(9, Math.round(0.032 * Lg));
+    ctx.fillStyle = "#6f6a61"; ctx.textBaseline = "middle";
+    ctx.font = `700 ${fs}px -apple-system, "Helvetica Neue", Arial, sans-serif`; ctx.textAlign = "left";
+    ctx.fillText("Paralaje 3D", x, y + ih + (H - y - ih) / 2);
+    ctx.font = `${fs}px "IBM Plex Mono", ui-monospace, monospace`; ctx.textAlign = "right";
+    const dt = new Date(), pad = (v) => String(v).padStart(2, "0");
+    ctx.fillText(`${pad(dt.getDate())}·${pad(dt.getMonth() + 1)}·${dt.getFullYear()}`, x + iw, y + ih + (H - y - ih) / 2);
+  }
+}
+// Un cuadro completo: borde, imagen alineada y película.
+function paint(ctx, i, lay) {
+  if (lay.kind !== "none") drawBorder(ctx, lay, i);
+  drawFrame(ctx, i, lay.iw, lay.ih, lay.x, lay.y);
+  applyLook(ctx, lay.x, lay.y, lay.iw, lay.ih, i + 1);
+}
+function sequence() {
+  const n = S.frames.length, seq = [];
+  for (let i = 0; i < n; i++) seq.push(i);
+  if (S.depth && (S.depth.motion === "smooth" || S.depth.motion === "orbit")) return seq; // ya son un ciclo cerrado
+  if (S.pingpong && n > 2) for (let i = n - 2; i > 0; i--) seq.push(i);
+  // Pausa en los extremos: la vista de cada punta dura el doble, como el ritmo de una cámara de 4 lentes.
+  if (S.hold && S.pingpong && n >= 2) { seq.splice(n - 1, 0, n - 1); seq.unshift(0); }
+  return seq;
+}
+// Cuánta profundidad útil tiene la foto: persona frente a fondo, o el rango entre el 10 % más lejano y el 10 % más cercano.
+function depthRange(d) {
+  const P = [], B = [], all = [];
+  for (let i = 0; i < d.D.length; i += 7) { all.push(d.D[i]); if (d.M) { if (d.M[i] > 0.9) P.push(d.D[i]); else if (d.M[i] < 0.1) B.push(d.D[i]); } }
+  const q = (a, f) => { a.sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(a.length * f))]; };
+  if (P.length > 50 && B.length > 50) return Math.max(0.05, q(P, 0.5) - q(B, 0.5));
+  return Math.max(0.05, q(all.slice(), 0.9) - q(all, 0.1));
+}
+// Relieve automático: cuánto se desplaza el fondo respecto del sujeto entre las vistas extremas, según la distancia real.
+function autoStrength(d) {
+  // Desplazamiento objetivo = 1,5 % + 2,5 % × rango: con el fondo cerca (selfie en una pieza) el movimiento es chico,
+  // como en una cámara real; con fondo lejos, más amplio. Antes se forzaba 3,5 % siempre y en selfies exageraba.
+  const range = depthRange(d), v = Math.min(8, Math.max(2, Math.round(((1.5 + 2.5 * range) / range) * 2) / 2));
+  $("#strength").value = String(v); $("#strength-out").textContent = String(v).replace(".", ",") + " %";
+  return v;
+}
+function outSize(maxSide, even) {
+  const c = S.crop, k = Math.min(1, maxSide / Math.max(c.w, c.h));
+  let w = Math.round(c.w * k), h = Math.round(c.h * k);
+  if (even) { w -= w % 2; h -= h % 2; }
+  return { w, h };
+}
+function anaglyphInto(ctx, w, h, x = 0, y = 0) {
+  const n = S.frames.length;
+  let li = 0, ri = n - 1;
+  if (S.depth) { // las dos vistas más separadas en horizontal
+    S.depth.cs.forEach(([cx], i) => { if (cx < S.depth.cs[li][0]) li = i; if (cx > S.depth.cs[ri][0]) ri = i; });
+  }
+  const L = document.createElement("canvas"), R = document.createElement("canvas");
+  L.width = R.width = w; L.height = R.height = h;
+  const lc = L.getContext("2d", { willReadFrequently: true }), rc = R.getContext("2d", { willReadFrequently: true });
+  drawFrame(lc, li, w, h); drawFrame(rc, ri, w, h);
+  const ld = lc.getImageData(0, 0, w, h), rd = rc.getImageData(0, 0, w, h).data, d = ld.data;
+  for (let j = 0; j < d.length; j += 4) {
+    d[j] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; // rojo = ojo izquierdo
+    d[j + 1] = rd[j + 1]; d[j + 2] = rd[j + 2];               // cian = ojo derecho
+  }
+  ctx.putImageData(ld, x, y);
+  releaseCanvas(L); releaseCanvas(R);
+}
+
+let tick = 0, timer = null, paused = false, prevCache = [];
+// Cualquier cambio de vistas, borde, película o formato invalida lo ya preparado (vista previa y archivo para compartir).
+// Un lienzo que ya no se usa se achica a 0×0: Safari libera su memoria al tiro (si no, espera al recolector).
+function releaseCanvas(c) { if (c && c.width) { c.width = 0; c.height = 0; } }
+// Reemplaza las vistas y libera las anteriores que ya no se usan (nunca la foto de origen de la IA).
+function swapFrames(list, keepExtra) {
+  const keep = new Set(list);
+  if (keepExtra) keep.add(keepExtra);
+  if (S.depth && S.depth.src) keep.add(S.depth.src);
+  for (const c of S.frames) if (!keep.has(c)) releaseCanvas(c);
+  S.frames = list;
+}
+function invalidatePreview() { for (const c of prevCache) releaseCanvas(c); prevCache = []; S.shared = null; updateShareLabel(); }
+function paintPreview(i) {
+  if (!LOOKS[S.look] && S.lay.kind === "none") { drawFrame(octx, i, S.lay.iw, S.lay.ih, 0, 0); return; } // sin efectos: se dibuja directo
+  if (!prevCache[i]) {
+    const c = document.createElement("canvas"); c.width = S.lay.W; c.height = S.lay.H;
+    paint(c.getContext("2d", { willReadFrequently: true }), i, S.lay);
+    prevCache[i] = c;
+  }
+  octx.drawImage(prevCache[i], 0, 0);
+}
+function layoutPreview() {
+  invalidatePreview();
+  if (tool.kind) return; // mientras se recorta, la vista previa muestra la foto con la máscara
+  const kind = S.mode === "depthmap" ? "none" : S.border;
+  S.lay = layoutFor(PREVIEW_SIDE, false, kind);
+  out.width = S.lay.W; out.height = S.lay.H;
+  placeMark();
+  if (S.mode === "anaglyph") { if (kind !== "none") drawBorder(octx, S.lay, 0); anaglyphInto(octx, S.lay.iw, S.lay.ih, S.lay.x, S.lay.y); }
+  if (S.mode === "depthmap") drawDepthMap(octx, S.lay.iw, S.lay.ih);
+}
+function drawDepthMap(ctx, w, h) {
+  const d = S.depth;
+  if (!d) return;
+  if (!d.view) {
+    const c = document.createElement("canvas"); c.width = d.w; c.height = d.h;
+    const im = new ImageData(d.w, d.h);
+    for (let i = 0, j = 0; i < d.D.length; i++, j += 4) { const v = d.D[i] * 255; im.data[j] = im.data[j + 1] = im.data[j + 2] = v; im.data[j + 3] = 255; }
+    c.getContext("2d").putImageData(im, 0, 0);
+    d.view = c;
+  }
+  ctx.drawImage(d.view, S.crop.x, S.crop.y, S.crop.w, S.crop.h, 0, 0, w, h);
+}
+function loop() {
+  clearTimeout(timer);
+  if (!S.frames.length) return;
+  if (S.mode === "wiggle" && !paused && !manual.on && !tool.kind) {
+    const seq = sequence();
+    tick = (tick + 1) % seq.length;
+    paintPreview(seq[tick]);
+  }
+  timer = setTimeout(loop, S.speed);
+}
+function placeMark() {
+  const m = $("#mark"), L = S.lay;
+  if (!S.anchor || !S.crop || !L || (S.depth && S.depth.focus != null)) { m.hidden = true; return; }
+  m.hidden = false;
+  m.style.left = ((L.x + ((S.anchor.x - S.crop.x) / S.crop.w) * L.iw) / L.W) * 100 + "%";
+  m.style.top = ((L.y + ((S.anchor.y - S.crop.y) / S.crop.h) * L.ih) / L.H) * 100 + "%";
+}
+
+/* ---------------- Interfaz de edición ---------------- */
+function renderViews() {
+  const box = $("#views");
+  box.textContent = "";
+  if (S.depth) {
+    const p = document.createElement("span"); p.className = "hint";
+    p.textContent = `${S.frames.length} vistas creadas por la IA · ${S.depth.engine === "gpu" ? "dibujadas en la tarjeta gráfica" : "dibujadas en el procesador"}`;
+    box.append(p);
+  } else S.frames.forEach((f, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "view-chip";
+    b.setAttribute("aria-pressed", String(i === S.sel));
+    const t = document.createElement("b"); t.textContent = "Vista " + (i + 1);
+    b.append(t);
+    const o = S.offsets[i] || { x: 0, y: 0 };
+    b.append(document.createTextNode(i === 0 ? "referencia" : `Δ ${fmt(o.x)}, ${fmt(o.y)} px`));
+    if (i === 0) b.disabled = true;
+    b.addEventListener("click", () => { S.sel = i; renderViews(); });
+    box.append(b);
+  });
+  const one = S.frames.length < 2;
+  $("#split-row").hidden = !one;
+  $("#depth-row").hidden = !S.depth;
+  $("#subject-row").hidden = !S.depth;
+  $("#quality-row-edit").hidden = !S.depth;
+  $("#motion-row").hidden = !S.depth;
+  $("#mode-depth").hidden = !S.depth;
+  if (S.depth) document.querySelectorAll("#seg-motion button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.motion === S.depth.motion)));
+  $("#nudge-row").hidden = one || !!S.depth;
+  $("#exp-gif").disabled = $("#exp-vid").disabled = one;
+  $("#exp-vid").hidden = S.mode === "anaglyph";
+  $("#exp-gif").textContent = S.mode === "anaglyph" ? "Guardar JPG" : "Guardar GIF";
+  $("#edit-hint").hidden = one;
+}
+const fmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+
+function setFrames(frames, opts = {}) {
+  if (!opts.depth && S.depth) setSpeed(SPEED_BY_MOTION.wiggle);
+  swapFrames(frames, opts.depth && opts.depth.src);
+  document.body.classList.toggle("no-photo", !frames.length);
+  S.depth = opts.depth || null;
+  $("#to-ai").hidden = true;
+  $("#smooth-ai").hidden = true;
+  if (!S.depth && S.mode === "depthmap") setMode("wiggle");
+  S.anchor = opts.anchor || { x: frames[0].width / 2, y: frames[0].height / 2 };
+  S.sel = Math.min(1, frames.length - 1);
+  if (frames.length > 1) align();
+  else { S.offsets = [{ x: 0, y: 0 }]; computeCrop(); }
+  tick = 0;
+  layoutPreview();
+  if (S.mode === "wiggle" || frames.length < 2) paintPreview(0);
+  renderViews();
+  setStatus(frames.length < 2 ? "Hay una sola imagen. Si es un escaneo con varias vistas, divídela." : "");
+  loop();
+}
+function refresh() {
+  computeCrop();
+  layoutPreview();
+  if (S.mode === "wiggle") paintPreview(sequence()[tick % sequence().length]);
+  renderViews();
+}
+
+// Tocar el punto quieto
+out.addEventListener("pointerdown", (e) => {
+  if (tool.kind || manual.on || S.frames.length < 2) return;
+  paused = true;
+  if (S.mode === "wiggle") paintPreview(0);
+  capture(e);
+});
+out.addEventListener("pointerup", (e) => {
+  if (tool.kind || manual.on || !paused) return;
+  const r = out.getBoundingClientRect(), L = S.lay;
+  const fx = Math.min(Math.max((((e.clientX - r.left) / r.width) * L.W - L.x) / L.iw, 0), 1);
+  const fy = Math.min(Math.max((((e.clientY - r.top) / r.height) * L.H - L.y) / L.ih, 0), 1);
+  S.anchor = { x: S.crop.x + fx * S.crop.w, y: S.crop.y + fy * S.crop.h };
+  if (S.depth) S.depth.focus = null; // al tocar, manda el punto elegido
+  setStatus("Alineando…");
+  setTimeout(() => {
+    align(); tick = 0; refresh(); paused = false;
+    setStatus("Alineado en el punto marcado.", "ok");
+  }, 20);
+});
+out.addEventListener("pointercancel", () => { paused = false; });
+
+document.querySelectorAll(".pad button").forEach((b) => b.addEventListener("click", () => {
+  if (S.sel < 1 || !S.offsets[S.sel]) return;
+  S.offsets[S.sel].x += Number(b.dataset.dx);
+  S.offsets[S.sel].y += Number(b.dataset.dy);
+  refresh();
+}));
+$("#realign").addEventListener("click", () => { align(); refresh(); setStatus("Realineado.", "ok"); });
+$("#invert").addEventListener("click", () => {
+  if (S.depth) { S.depth.cs.reverse(); S.frames.reverse(); align(); tick = 0; refresh(); return; }
+  setFrames(S.frames.slice().reverse(), { anchor: S.anchor });
+});
+document.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", () => {
+  const n = Number(b.dataset.split), f = S.frames[0], w = Math.floor(f.width / n);
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement("canvas"); c.width = w; c.height = f.height;
+    c.getContext("2d", { willReadFrequently: true }).drawImage(f, i * w, 0, w, f.height, 0, 0, w, f.height);
+    parts.push(c);
+  }
+  setRealFrames(parts, `Escaneo dividido en ${n} vistas. Toca el sujeto para dejarlo quieto.`);
+}));
+function setMode(mode) {
+  S.mode = mode;
+  document.querySelectorAll("#seg-mode button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.mode === mode)));
+  $("#speed-row").hidden = mode !== "wiggle";
+}
+document.querySelectorAll("#seg-mode button").forEach((b) => b.addEventListener("click", () => {
+  setMode(b.dataset.mode);
+  layoutPreview();
+  if (S.mode === "wiggle") paintPreview(0);
+  renderViews();
+}));
+$("#speed").addEventListener("input", (e) => { S.speed = Number(e.target.value); $("#speed-out").textContent = S.speed + " ms"; S.shared = null; updateShareLabel(); });
+$("#pingpong").addEventListener("change", (e) => { S.pingpong = e.target.checked; tick = 0; S.shared = null; updateShareLabel(); });
+$("#hold").addEventListener("change", (e) => { S.hold = e.target.checked; tick = 0; S.shared = null; updateShareLabel(); });
+
+// Película, grano, borde y formato
+$("#look").addEventListener("change", (e) => {
+  S.look = e.target.value;
+  const L = LOOKS[S.look];
+  S.grain = L ? L.grain : 0;
+  $("#grain").value = String(S.grain); $("#grain-out").textContent = String(S.grain);
+  $("#grain-row").hidden = !L;
+  refreshLook();
+});
+let grainTimer = null;
+$("#grain").addEventListener("input", (e) => {
+  S.grain = Number(e.target.value); $("#grain-out").textContent = String(S.grain);
+  clearTimeout(grainTimer); grainTimer = setTimeout(refreshLook, 120);
+});
+document.querySelectorAll("#seg-border button").forEach((b) => b.addEventListener("click", () => {
+  S.border = b.dataset.border;
+  document.querySelectorAll("#seg-border button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  refreshLook();
+}));
+document.querySelectorAll("#seg-format button").forEach((b) => b.addEventListener("click", () => {
+  S.format = b.dataset.format;
+  document.querySelectorAll("#seg-format button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  S.shared = null; updateShareLabel();
+  setStatus(S.format === "orig" ? "Formato original." : S.format === "45" ? "Formato 4:5 para publicaciones de Instagram." : "Formato 9:16 para historias y reels.", "ok");
+}));
+function refreshLook() {
+  if (!S.frames.length) return;
+  layoutPreview();
+  if (S.mode === "wiggle") paintPreview(sequence()[tick % sequence().length]);
+}
+
+/* ---------------- Guardar ---------------- */
+let dlPromise = null;
+function downloadsApi() {
+  if (!dlPromise) dlPromise = window.claude && typeof window.claude.use === "function" ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+  return dlPromise;
+}
+async function saveBlob(blob, filename) {
+  const dl = await downloadsApi();
+  if (dl) {
+    try { await dl.save({ filename, data: blob }); setStatus("Guardado: " + filename, "ok"); }
+    catch (err) {
+      const code = err && err.code;
+      if (code === "declined") setStatus("No se guardó el archivo.");
+      else if (code === "rate_limited") setStatus("Hay otra descarga pendiente; intenta en un momento.", "err");
+      else if (code === "host_unavailable") setStatus("Esta app no puede guardar archivos; abre la página en un navegador.", "err");
+      else setStatus("No se pudo guardar (" + (code || "error") + ").", "err");
+    }
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setStatus("Guardado: " + filename, "ok");
+}
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
+
+function medianCutPalette(samples, maxColors) {
+  let boxes = [samples];
+  const rangeOf = (box) => {
+    let rn = 255, rx = 0, gn = 255, gx = 0, bn = 255, bx = 0;
+    for (const c of box) { const r = c >> 16, g = (c >> 8) & 255, b = c & 255;
+      if (r < rn) rn = r; if (r > rx) rx = r; if (g < gn) gn = g; if (g > gx) gx = g; if (b < bn) bn = b; if (b > bx) bx = b; }
+    const R = rx - rn, G = gx - gn, B = bx - bn;
+    return R >= G && R >= B ? [R, 16] : G >= B ? [G, 8] : [B, 0];
+  };
+  while (boxes.length < maxColors) {
+    let bi = -1, bs = 0, bsh = 0;
+    boxes.forEach((b, i) => { if (b.length < 2) return; const [r, sh] = rangeOf(b); const sc = r * Math.sqrt(b.length); if (sc > bs) { bs = sc; bi = i; bsh = sh; } });
+    if (bi < 0) break;
+    const box = boxes[bi].slice().sort((p, q) => ((p >> bsh) & 255) - ((q >> bsh) & 255));
+    const mid = box.length >> 1;
+    boxes.splice(bi, 1, box.slice(0, mid), box.slice(mid));
+  }
+  const pal = boxes.map((b) => { let r = 0, g = 0, bl = 0; for (const c of b) { r += c >> 16; g += (c >> 8) & 255; bl += c & 255; }
+    const n = b.length || 1; return (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(bl / n); });
+  while (pal.length < 256) pal.push(0);
+  return pal;
+}
+/* ---- Formatos de Instagram ---- */
+const FORMATS = { orig: null, "45": [4, 5], "916": [9, 16] };
+// Fondo para los formatos: la primera vista agrandada, difuminada y oscurecida (fija, para que no parpadee).
+function formatBackground(src, W, H) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const k = Math.max(W / src.width, H / src.height) * 1.15;
+  const dw = src.width * k, dh = src.height * k;
+  // Difuminado por reducción y ampliación (funciona en todos los navegadores, también sin ctx.filter).
+  const t = document.createElement("canvas"); t.width = Math.max(4, Math.round(W / 24)); t.height = Math.max(4, Math.round(H / 24));
+  const tg = t.getContext("2d"); tg.imageSmoothingQuality = "high";
+  tg.drawImage(src, (t.width - dw / 24) / 2, (t.height - dh / 24) / 2, dw / 24, dh / 24);
+  g.imageSmoothingQuality = "high"; g.drawImage(t, 0, 0, W, H);
+  g.fillStyle = "rgba(10,10,12,0.45)"; g.fillRect(0, 0, W, H);
+  return c;
+}
+function composeFormat(src, bg) {
+  const W = bg.width, H = bg.height, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"); g.drawImage(bg, 0, 0);
+  const m = Math.round(W * 0.06), k = Math.min((W - 2 * m) / src.width, (H - 2 * m) / src.height);
+  const dw = Math.round(src.width * k), dh = Math.round(src.height * k);
+  g.imageSmoothingQuality = "high"; g.drawImage(src, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+  return c;
+}
+// Cada vista lista para exportar: borde + película (+ formato). `side` es el ancho de referencia.
+function exportCanvases(side, even, kindOverride) {
+  const fmt = FORMATS[S.format];
+  const lay = layoutFor(fmt ? Math.round(side * 1.2) : side, even, kindOverride || S.border);
+  let list = S.frames.map((f, i) => {
+    const c = document.createElement("canvas"); c.width = lay.W; c.height = lay.H;
+    paint(c.getContext("2d", { willReadFrequently: true }), i, lay);
+    return c;
+  });
+  if (fmt) {
+    let W = side, H = Math.round((side * fmt[1]) / fmt[0]);
+    if (even) { W += W % 2; H += H % 2; }
+    const bg = formatBackground(list[0], W, H);
+    list = list.map((c) => { const r = composeFormat(c, bg); releaseCanvas(c); return r; });
+    releaseCanvas(bg);
+  }
+  return list;
+}
+async function buildGif() {
+  if (typeof GifWriter !== "function") throw new Error("No cargó el codificador GIF; revisa la conexión y recarga");
+  setStatus("Preparando el GIF…"); await sleep(10);
+  const canv = exportCanvases(GIF_SIDE, false);
+  const w = canv[0].width, h = canv[0].height, n = canv.length;
+  const imgs = canv.map((c) => c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data);
+  canv.forEach(releaseCanvas);
+  setStatus("Armando la paleta…"); await sleep(10);
+  const stride = Math.max(1, Math.floor((w * h * n) / 60000));
+  const samples = [];
+  imgs.forEach((d) => { for (let p = 0; p < w * h; p += stride) { const j = p * 4; samples.push((d[j] << 16) | (d[j + 1] << 8) | d[j + 2]); } });
+  const pal = medianCutPalette(samples, 256);
+  const cache = new Int16Array(32768).fill(-1);
+  const nearest = (r, g, b) => { let bi = 0, bd = Infinity;
+    for (let i = 0; i < 256; i++) { const c2 = pal[i], dr = (c2 >> 16) - r, dg = ((c2 >> 8) & 255) - g, db = (c2 & 255) - b, dd = dr * dr * 2 + dg * dg * 4 + db * db * 3; if (dd < bd) { bd = dd; bi = i; } }
+    return bi; };
+  setStatus("Codificando GIF…"); await sleep(10);
+  // Tramado ordenado (Bayer 4×4): suaviza las bandas de los degradés y, a diferencia del error difundido,
+  // es igual en todas las vistas, así que no "hierve" al animar.
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 16 - 0.47) * 10);
+  const cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
+  const indexed = imgs.map((d) => {
+    const px = new Uint8Array(w * h);
+    for (let p = 0, j = 0; p < px.length; p++, j += 4) {
+      const t = BAYER[((Math.floor(p / w) & 3) << 2) | (p % w & 3)];
+      const r0 = cl(d[j] + t), g0 = cl(d[j + 1] + t), b0 = cl(d[j + 2] + t);
+      const key = ((r0 >> 3) << 10) | ((g0 >> 3) << 5) | (b0 >> 3);
+      let v = cache[key];
+      if (v < 0) { v = nearest((r0 & 248) + 4, (g0 & 248) + 4, (b0 & 248) + 4); cache[key] = v; }
+      px[p] = v;
+    }
+    return px;
+  });
+  const seq = sequence();
+  const buf = new Uint8Array(w * h * seq.length * 2 + 4096);
+  const gw = new GifWriter(buf, w, h, { palette: pal, loop: 0 });
+  const delay = Math.max(2, Math.round(S.speed / 10));
+  seq.forEach((i) => gw.addFrame(0, 0, w, h, indexed[i], { delay }));
+  const len = gw.end();
+  return { blob: new Blob([buf.subarray(0, len)], { type: "image/gif" }), name: `paralaje-${stamp()}.gif` };
+}
+async function buildJpg() {
+  const fmt = FORMATS[S.format];
+  const lay = layoutFor(fmt ? Math.round(VIDEO_SIDE * 1.2) : VIDEO_SIDE, false, S.border);
+  let c = document.createElement("canvas"); c.width = lay.W; c.height = lay.H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (lay.kind !== "none") drawBorder(g, lay, 0);
+  anaglyphInto(g, lay.iw, lay.ih, lay.x, lay.y);
+  if (fmt) { const H = Math.round((VIDEO_SIDE * fmt[1]) / fmt[0]); c = composeFormat(c, formatBackground(c, VIDEO_SIDE, H)); }
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+  return { blob, name: `paralaje-anaglifo-${stamp()}.jpg` };
+}
+function videoMime() {
+  const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  return window.MediaRecorder ? types.find((t) => MediaRecorder.isTypeSupported(t)) || null : null;
+}
+async function buildVideo() {
+  const mime = videoMime();
+  if (!mime) throw new Error("Este navegador no puede grabar video; usa GIF");
+  setStatus("Preparando el video…"); await sleep(10);
+  const canv = exportCanvases(VIDEO_SIDE, true);
+  const w = canv[0].width, h = canv[0].height;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(canv[0], 0, 0);
+  const rec = new MediaRecorder(c.captureStream(30), { mimeType: mime, videoBitsPerSecond: 10e6 });
+  const chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise((r) => (rec.onstop = r));
+  const seq = sequence();
+  const loops = Math.max(2, Math.ceil(6000 / (seq.length * S.speed))); // ~6 s: bueno para historias y reels
+  setStatus("Grabando video…");
+  rec.start();
+  for (let l = 0; l < loops; l++) for (const i of seq) { ctx.drawImage(canv[i], 0, 0); await sleep(S.speed); }
+  rec.stop(); await done;
+  canv.forEach(releaseCanvas); releaseCanvas(c);
+  const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
+  return { blob: new Blob(chunks, { type: mime.split(";")[0] }), name: `paralaje-${stamp()}.${ext}` };
+}
+const EXPORT_BTNS = ["#exp-gif", "#exp-vid", "#share"];
+async function guarded(fn) {
+  if (S.busy || S.frames.length < 2) return;
+  S.busy = true; EXPORT_BTNS.forEach((s) => ($(s).disabled = true));
+  try { await fn(); } catch (err) { setStatus("Algo falló al exportar: " + (err && err.message ? err.message : err), "err"); }
+  S.busy = false; EXPORT_BTNS.forEach((s) => ($(s).disabled = false));
+}
+$("#exp-gif").addEventListener("click", () => guarded(async () => { const r = await (S.mode === "anaglyph" ? buildJpg() : buildGif()); await saveBlob(r.blob, r.name); }));
+$("#exp-vid").addEventListener("click", () => guarded(async () => { const r = await buildVideo(); await saveBlob(r.blob, r.name); }));
+
+/* ---- Compartir (menú del teléfono: Instagram, WhatsApp…) ---- */
+// Compartir exige un toque reciente; como preparar el archivo tarda, se hace en dos toques: preparar y compartir.
+function canShareFiles() {
+  if (window.claude || !navigator.share || !navigator.canShare) return false;
+  try { return navigator.canShare({ files: [new File(["x"], "x.gif", { type: "image/gif" })] }); } catch (e) { return false; }
+}
+function updateShareLabel() {
+  const b = $("#share");
+  if (b) b.textContent = S.shared ? "Compartir ahora" : "Compartir";
+}
+$("#share").hidden = !canShareFiles();
+$("#share").addEventListener("click", () => guarded(async () => {
+  if (S.shared) {
+    try { await navigator.share({ files: [S.shared], title: "Paralaje 3D" }); setStatus("Compartido.", "ok"); }
+    catch (err) { if (err && err.name !== "AbortError") setStatus("No se pudo compartir: " + err.message, "err"); }
+    return;
+  }
+  let r;
+  if (S.mode === "anaglyph") r = await buildJpg();
+  else if ((videoMime() || "").startsWith("video/mp4")) r = await buildVideo(); // Instagram acepta MP4, no WebM
+  else r = await buildGif();
+  let file = new File([r.blob], r.name, { type: r.blob.type });
+  if (!navigator.canShare({ files: [file] }) && S.mode !== "anaglyph") { r = await buildGif(); file = new File([r.blob], r.name, { type: r.blob.type }); }
+  S.shared = file; updateShareLabel();
+  setStatus(`Listo (${file.name.split(".").pop().toUpperCase()}, ${(file.size / 1e6).toFixed(1)} MB). Toca «Compartir ahora» y elige Instagram, WhatsApp u otra app.`, "ok");
+}));
+
+/* ---------------- Desde 1 foto: profundidad con IA ---------------- */
+const DEPTH_SIDE = LOW_MEM ? 900 : 1080;  // resolución de trabajo de las vistas sintéticas
+const SPEED_BY_MOTION = { wiggle: 130, smooth: 60, orbit: 55, dolly: 50 };
+// Posición [x, y, dolly] de cada cámara virtual, de −1 a 1. Con la tarjeta gráfica se usan más vistas (24): el movimiento es más fluido.
+function motionPath(motion) {
+  if (motion === "wiggle") return [[-1, 0], [-1 / 3, 0], [1 / 3, 0], [1, 0]]; // 4 lentes, como una Nimslo
+  const n = glOk() ? (LOW_MEM ? 16 : 24) : 14, out = [];
+  for (let k = 0; k < n; k++) {
+    const t = (2 * Math.PI * k) / n;
+    if (motion === "orbit") out.push([Math.sin(t), -0.6 * Math.cos(t)]);
+    else if (motion === "dolly") out.push([0, 0, Math.sin(t)]); // zoom de cine: el sujeto fijo, el fondo se acerca y se aleja
+    else out.push([Math.sin(t), 0]);
+  }
+  return out;
+}
+/* ---- Cliente de IA: los modelos corren en un proceso aparte (Web Worker) para que la pantalla no se congele.
+   El código de las IA está en <script id="ai-module">. Si el navegador no permite el worker, el mismo módulo
+   se carga en la página (más lento al tocar, pero funciona). ---- */
+let aiWorker = null, aiModule = null, aiReady = null, aiSeq = 0;
+const aiWait = new Map();
+function aiInit() {
+  if (aiReady) return aiReady;
+  aiReady = (async () => {
+    const modURL = URL.createObjectURL(new Blob([$("#ai-module").textContent], { type: "text/javascript" }));
+    try {
+      const src = `import { handle } from "${modURL}";
+self.onmessage = async (e) => {
+  const { id, task, payload } = e.data;
+  try {
+    const res = await handle(task, payload, (text) => self.postMessage({ id, progress: text }));
+    const tr = new Set(); for (const v of Object.values(res || {})) if (v && v.buffer instanceof ArrayBuffer) tr.add(v.buffer);
+    self.postMessage({ id, result: res }, [...tr]);
+  } catch (err) { self.postMessage({ id, error: String((err && err.message) || err) }); }
+};`;
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" });
+      w.onmessage = (e) => {
+        const { id, progress, result, error } = e.data, job = aiWait.get(id);
+        if (!job) return;
+        if (progress) { setStatus(progress); return; }
+        aiWait.delete(id);
+        error ? job.reject(new Error(error)) : job.resolve(result);
+      };
+      await new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error("worker sin respuesta")), 20000);
+        w.onerror = (ev) => { clearTimeout(t); rej(new Error(ev.message || "error del worker")); };
+        const id = ++aiSeq; aiWait.set(id, { resolve: (r) => { clearTimeout(t); res(r); }, reject: rej });
+        w.postMessage({ id, task: "ping", payload: {} });
+      });
+      w.onerror = (ev) => { for (const [, j] of aiWait) j.reject(new Error(ev.message || "error del worker")); aiWait.clear(); };
+      aiWorker = w;
+    } catch (err) {
+      console.warn("Sin proceso aparte; la IA corre en la página", err);
+      aiModule = await import(modURL);
+    }
+  })();
+  return aiReady;
+}
+async function ai(task, payload, transfer = []) {
+  await aiInit();
+  if (aiWorker) return new Promise((resolve, reject) => {
+    const id = ++aiSeq; aiWait.set(id, { resolve, reject });
+    aiWorker.postMessage({ id, task, payload }, transfer);
+  });
+  return aiModule.handle(task, payload, (t) => setStatus(t));
+}
+// Píxeles RGB (sin alfa) de un lienzo, para mandarlos a la IA.
+function rgbOf(src) {
+  const w = src.width, h = src.height, px = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const data = new Uint8ClampedArray(w * h * 3);
+  for (let i = 0, j = 0; i < w * h; i++, j += 4) { data[i * 3] = px[j]; data[i * 3 + 1] = px[j + 1]; data[i * 3 + 2] = px[j + 2]; }
+  return { data, width: w, height: h };
+}
+// Convierte un canal de un RawImage de transformers.js a Float32Array 0–1 del tamaño w×h.
+function rawImageToFloat(img, channel, w, h) {
+  const ch = img.channels || 1;
+  const small = document.createElement("canvas"); small.width = img.width; small.height = img.height;
+  const im = new ImageData(img.width, img.height);
+  for (let i = 0, j = 0; i < img.width * img.height; i++, j += 4) { const v = img.data[i * ch + Math.min(channel, ch - 1)]; im.data[j] = im.data[j + 1] = im.data[j + 2] = v; im.data[j + 3] = 255; }
+  small.getContext("2d").putImageData(im, 0, 0);
+  const big = document.createElement("canvas"); big.width = w; big.height = h;
+  const g = big.getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingQuality = "high";
+  g.drawImage(small, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = px[i * 4] / 255;
+  return out;
+}
+// Máscara de la persona (0 fondo … 1 persona, con bordes suaves en el pelo) o null si no hay nadie.
+async function estimatePerson(src) {
+  setStatus("Recortando a la persona…");
+  const img0 = rgbOf(src);
+  const img = await ai("person", { img: img0, hq: S.hq }, [img0.data.buffer]);
+  const M = rawImageToFloat(img, (img.channels || 1) === 4 ? 3 : 0, src.width, src.height);
+  let on = 0; for (let i = 0; i < M.length; i++) if (M[i] > 0.5) on++;
+  const frac = on / M.length;
+  return frac > 0.01 && frac < 0.95 ? M : null;
+}
+// Suma de una caja de radio r alrededor de cada píxel, con imagen integral (rápido aunque r sea grande).
+function boxSum(a, w, h, r) {
+  const W = w + 1, I = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += a[y * w + x]; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + row; } }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      out[y * w + x] = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+    }
+  }
+  return out;
+}
+// Filtro de máximo: ensancha un poco lo cercano para que sus bordes no se queden pegados al fondo (sin recorte).
+function dilateDepth(raw, w, h) {
+  const n = w * h, D = new Float32Array(n), tmp = new Float32Array(n), r = Math.max(1, Math.round(w / 450));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let m = 0; for (let k = -r; k <= r; k++) { const xx = x + k; if (xx >= 0 && xx < w) { const v = raw[y * w + xx]; if (v > m) m = v; } }
+    tmp[y * w + x] = m;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let m = 0; for (let k = -r; k <= r; k++) { const yy = y + k; if (yy >= 0 && yy < h) { const v = tmp[yy * w + x]; if (v > m) m = v; } }
+    D[y * w + x] = m;
+  }
+  return D;
+}
+// Ajusta la profundidad a la silueta: la persona queda entera adelante y el "halo" de fondo pegado a ella
+// se manda atrás, con la profundidad del fondo cercano. El borde suave de la máscara mezcla ambas.
+function refineWithPerson(raw, M, w, h, info) {
+  const n = w * h, vals = [];
+  for (let i = 0; i < n; i += 3) if (M[i] > 0.9) vals.push(raw[i]);
+  if (vals.length < 200) return null;
+  vals.sort((a, b) => a - b);
+  const pLow = vals[Math.floor(vals.length * 0.15)], pMed = vals[Math.floor(vals.length * 0.5)];
+  if (info) { info.pLow = pLow; info.pMed = pMed; }
+  const big = Math.max(w, h);
+  // Cierre morfológico: rellena huecos chicos de la silueta (ropa que la IA dudó) antes de usarla.
+  const bin = new Float32Array(n);
+  for (let i = 0; i < n; i++) bin[i] = M[i] > 0.5 ? 1 : 0;
+  const rc = Math.max(2, Math.round(0.015 * big));
+  const ones = new Float32Array(n).fill(1), area = boxSum(ones, w, h, rc);
+  const dil = boxSum(bin, w, h, rc);
+  for (let i = 0; i < n; i++) dil[i] = dil[i] > 0 ? 1 : 0;
+  const ero = boxSum(dil, w, h, rc);
+  const closed = new Uint8Array(n); // silueta con los huecos rellenos: ahí nunca se corrige el halo
+  for (let i = 0; i < n; i++) if (bin[i] || ero[i] >= area[i] - 0.5) { closed[i] = 1; bin[i] = 1; }
+  const r1 = Math.max(2, Math.round(0.012 * big));   // franja pegada al borde: siempre es halo
+  const r2 = Math.max(4, Math.round(0.035 * big));   // franja más ancha: halo solo si es más lejano que la persona
+  const close = boxSum(bin, w, h, r1), near = boxSum(bin, w, h, r2);
+  const Wbg = new Float32Array(n), DW = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const o = near[i] > 0 ? 0 : 1; Wbg[i] = o; DW[i] = raw[i] * o; }
+  const sW = boxSum(Wbg, w, h, 2 * r2), sD = boxSum(DW, w, h, 2 * r2);
+  const D = new Float32Array(n), minBg = (2 * r2 + 1) * (2 * r2 + 1) * 0.05;
+  for (let i = 0; i < n; i++) {
+    // Dentro de la persona se conserva el 70 % del relieve: volumen redondeado (con 40 % se veía como un recorte
+    // de cartón; con 100 % la cara se estiraba como goma).
+    const inside = pMed + (Math.max(raw[i], pLow) - pMed) * PERSON_RELIEF;
+    let outside = raw[i];
+    // Solo es halo si hay fondo de verdad cerca; lo que está tan cerca como la persona pero fuera
+    // del recorte (p. ej. ropa que la IA no reconoció) se respeta.
+    const halo = !closed[i] && sW[i] > minBg && (close[i] > 0 ? raw[i] < pLow + 0.12 : near[i] > 0 && raw[i] < pLow);
+    if (halo) outside = Math.min(raw[i], sD[i] / sW[i]);
+    D[i] = M[i] * inside + (1 - M[i]) * outside;
+  }
+  return D;
+}
+/* ---- Relleno del fondo con IA (MI-GAN de Picsart, licencia MIT, 28 MB; corre en el proceso aparte) ---- */
+// Rellena con IA los píxeles marcados en `hole` (1 = rellenar). Devuelve RGBA del tamaño de src.
+async function inpaint(src, hole) {
+  setStatus("Rellenando el fondo detrás de la persona…");
+  const w = src.width, h = src.height, N = w * h;
+  const px = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const img = new Uint8Array(3 * N), mask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { img[i] = px[i * 4]; img[N + i] = px[i * 4 + 1]; img[2 * N + i] = px[i * 4 + 2]; mask[i] = hole[i] ? 0 : 255; }
+  const r = await ai("inpaint", { img, mask, width: w, height: h }, [img.buffer, mask.buffer]);
+  const d = r.data;
+  if (r.dims[2] !== h || r.dims[3] !== w) throw new Error("Tamaño inesperado del relleno");
+  const rgba = new Uint8ClampedArray(4 * N);
+  for (let i = 0; i < N; i++) { rgba[i * 4] = d[i]; rgba[i * 4 + 1] = d[N + i]; rgba[i * 4 + 2] = d[2 * N + i]; rgba[i * 4 + 3] = 255; }
+  return rgba;
+}
+const PERSON_RELIEF = 0.7; // parte del relieve propio de la persona que se conserva
+// Profundidad de la persona (con el mismo relieve que en refineWithPerson).
+function computeDfg(d) {
+  const n = d.w * d.h, Dfg = new Float32Array(n);
+  for (let i = 0; i < n; i++) Dfg[i] = d.pMed + (Math.max(d.raw[i], d.pLow) - d.pMed) * PERSON_RELIEF;
+  return Dfg;
+}
+// Capa de fondo: imagen sin la persona (rellena con IA) y su profundidad, más la profundidad propia de la persona.
+async function buildBackgroundLayer(d) {
+  const { w, h, M, raw } = d, n = w * h, big = Math.max(w, h);
+  const seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) seed[i] = M[i] > 0.1 ? 1 : 0;
+  const grow = boxSum(seed, w, h, Math.max(3, Math.round(0.02 * big))); // incluye el halo y los pelos sueltos
+  const hole = new Uint8Array(n);
+  for (let i = 0; i < n; i++) hole[i] = grow[i] > 0 ? 1 : 0;
+  d.bgPix = await inpaint(d.src, hole);
+  // Profundidad del fondo dentro del hueco: promedio del fondo cercano (radio creciente si el hueco es grande).
+  const Wt = new Float32Array(n), DW = new Float32Array(n);
+  let gS = 0, gN = 0;
+  for (let i = 0; i < n; i++) if (!hole[i]) { Wt[i] = 1; DW[i] = raw[i]; gS += raw[i]; gN++; }
+  const gBg = gN ? gS / gN : 0;
+  const bgD = Float32Array.from(raw);
+  let pending = hole.slice();
+  for (const f of [0.04, 0.1, 0.25]) {
+    const r = Math.round(f * big), sW = boxSum(Wt, w, h, r), sD = boxSum(DW, w, h, r);
+    let left = 0;
+    for (let i = 0; i < n; i++) if (pending[i]) { if (sW[i] > 3) { bgD[i] = sD[i] / sW[i]; pending[i] = 0; } else left++; }
+    if (!left) break;
+  }
+  for (let i = 0; i < n; i++) if (pending[i]) bgD[i] = gBg;
+  // Tercera capa: lo que está más cerca que la persona y fuera de ella (una mano adelante, un objeto en primer plano).
+  const front = new Uint8Array(n); let nf = 0;
+  for (let i = 0; i < n; i++) if (!hole[i] && raw[i] > d.pMed + 0.1) { front[i] = 1; nf++; }
+  d.front = nf > n * 0.005 ? front : null;
+  d.bgD = flattenToPlane(bgD, w, h, (i) => !(d.front && d.front[i]));
+  d.Dfg = computeDfg(d);
+  // Opacidad de la capa persona: la máscara más sus huecos rellenos (cierre de 3 %), para que partes del cuerpo
+  // que la IA no marcó (ropa, hombros) no dejen ver el fondo inventado.
+  const bin = new Float32Array(n);
+  for (let i = 0; i < n; i++) bin[i] = M[i] > 0.5 ? 1 : 0;
+  const rc = Math.max(3, Math.round(0.03 * big));
+  const area = boxSum(new Float32Array(n).fill(1), w, h, rc), dil = boxSum(bin, w, h, rc);
+  for (let i = 0; i < n; i++) dil[i] = dil[i] > 0 ? 1 : 0;
+  const ero = boxSum(dil, w, h, rc), closed = new Float32Array(n), Afg = new Float32Array(n);
+  for (let i = 0; i < n; i++) closed[i] = ero[i] >= area[i] - 0.5 ? 1 : 0;
+  // El cierre con cajas deja esquinas en escalón: se difumina dos veces y se vuelve a cortar con una transición suave,
+  // así el contorno queda redondeado.
+  const rq = Math.max(2, Math.round(rc / 2)), one = boxSum(new Float32Array(n).fill(1), w, h, rq);
+  let soft = boxSum(closed, w, h, rq); for (let i = 0; i < n; i++) soft[i] /= one[i];
+  soft = boxSum(soft, w, h, rq); for (let i = 0; i < n; i++) soft[i] /= one[i];
+  for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, (soft[i] - 0.35) / 0.3)); Afg[i] = Math.max(M[i], t * t * (3 - 2 * t)); }
+  d.Afg = Afg;
+}
+// MODNet está entrenado solo con retratos: en una foto sin personas igual entrega una "silueta" inventada.
+// Se acepta solo si parece una persona: una figura sólida y de una pieza, con bordes definidos, más cerca que el fondo.
+function looksLikePerson(M, D, w, h) {
+  let on = 0, sure = 0, unsure = 0, n = 0;
+  for (let i = 0; i < M.length; i += 3) { n++; const m = M[i]; if (m > 0.5) on++; if (m > 0.15) { sure++; if (m < 0.85) unsure++; } }
+  const coverage = on / n, softFrac = sure ? unsure / sure : 1;
+  // Pieza más grande (en una grilla de ~128 px) respecto de todo lo marcado.
+  const s = 128 / Math.max(w, h), gw = Math.max(2, Math.round(w * s)), gh = Math.max(2, Math.round(h * s));
+  const g = new Uint8Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) g[y * gw + x] = M[Math.min(h - 1, Math.round(y / s)) * w + Math.min(w - 1, Math.round(x / s))] > 0.5 ? 1 : 0;
+  const seen = new Uint8Array(gw * gh); let total = 0, biggest = 0;
+  for (let i = 0; i < g.length; i++) {
+    if (!g[i] || seen[i]) continue;
+    let size = 0; const stack = [i]; seen[i] = 1;
+    while (stack.length) {
+      const j = stack.pop(); size++; const x = j % gw, y = (j - x) / gw;
+      for (const k of [x > 0 ? j - 1 : -1, x < gw - 1 ? j + 1 : -1, y > 0 ? j - gw : -1, y < gh - 1 ? j + gw : -1]) if (k >= 0 && g[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+    }
+    total += size; if (size > biggest) biggest = size;
+  }
+  const oneBlob = total ? biggest / total : 0;
+  const P = [], B = [];
+  for (let i = 0; i < M.length; i += 5) { if (M[i] > 0.9) P.push(D[i]); else if (M[i] < 0.1) B.push(D[i]); }
+  const med = (a) => { if (!a.length) return 0; a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  const nearer = med(P) - med(B);
+  // Calibrado el 25-nov-2026: retratos de prueba con cobertura 0,25–0,55, una pieza ≥ 0,99, bordes inseguros ≤ 0,09 y
+  // 0,32–0,78 más cerca; un gato sobre una manta marcó 0,80 de cobertura (tomó la manta) y un perro quedó en 0,55 piezas.
+  const ok = coverage > 0.03 && coverage < 0.72 && softFrac < 0.35 && oneBlob > 0.75 && nearer > 0.1;
+  return { ok, coverage: +coverage.toFixed(3), softFrac: +softFrac.toFixed(3), oneBlob: +oneBlob.toFixed(3), nearer: +nearer.toFixed(3) };
+}
+// Vista por capas: el fondo completo se mueve según su profundidad y la persona se dibuja encima con su borde suave.
+function renderLayered(d, sd, sx, sy) {
+  const { w, h, Dfg } = d, M = d.Afg;
+  const bgc = warpView(d.bgPix, d.bgD, w, h, sx, sy);
+  const ctx = bgc.getContext("2d", { willReadFrequently: true });
+  const im = ctx.getImageData(0, 0, w, h), od = im.data;
+  const z = new Float32Array(w * h).fill(-1), A = new Float32Array(w * h), C = new Uint8ClampedArray(w * h * 3);
+  const vert = sy !== 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = M[i];
+    if (a < 0.03) continue;
+    const dd = Dfg[i], x0 = Math.floor(x + sx * dd), y0 = vert ? Math.floor(y + sy * dd) : y;
+    for (let yt = y0; yt <= (vert ? y0 + 1 : y0); yt++) {
+      if (yt < 0 || yt >= h) continue;
+      for (let xt = x0; xt <= x0 + 1; xt++) {
+        if (xt < 0 || xt >= w) continue;
+        const j = yt * w + xt;
+        if (dd > z[j]) { z[j] = dd; A[j] = a; C[j * 3] = sd[i * 4]; C[j * 3 + 1] = sd[i * 4 + 1]; C[j * 3 + 2] = sd[i * 4 + 2]; }
+      }
+    }
+  }
+  for (let j = 0; j < w * h; j++) {
+    const a = A[j]; if (!a) continue;
+    for (let c = 0; c < 3; c++) od[j * 4 + c] = C[j * 3 + c] * a + od[j * 4 + c] * (1 - a);
+  }
+  // Tercera capa (primer plano), encima de la persona.
+  if (d.front) {
+    const F = d.front, R = d.raw, zf = new Float32Array(w * h).fill(-1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (!F[i]) continue;
+      const dd = R[i], x0 = Math.floor(x + sx * dd), y0 = vert ? Math.floor(y + sy * dd) : y;
+      for (let yt = y0; yt <= (vert ? y0 + 1 : y0); yt++) {
+        if (yt < 0 || yt >= h) continue;
+        for (let xt = x0; xt <= x0 + 1; xt++) {
+          if (xt < 0 || xt >= w) continue;
+          const j = yt * w + xt;
+          if (dd > zf[j] && dd > z[j]) { zf[j] = dd; od[j * 4] = sd[i * 4]; od[j * 4 + 1] = sd[i * 4 + 1]; od[j * 4 + 2] = sd[i * 4 + 2]; }
+        }
+      }
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+  return bgc;
+}
+const layeredOn = (d) => !!(d && d.bgPix && d.M && $("#use-person").checked && $("#use-inpaint").checked);
+
+// Profundidad del eje de giro: un poco detrás de la persona (55 % del camino hacia el fondo queda detrás del eje).
+function computeFocus(d) {
+  if (!d.M || !$("#use-person").checked) return null;
+  const P = [], B = [];
+  for (let i = 0; i < d.D.length; i += 5) { if (d.M[i] > 0.9) P.push(d.D[i]); else if (d.M[i] < 0.1) B.push(d.D[i]); }
+  if (P.length < 50 || B.length < 50) return null;
+  const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  const zP = med(P), zB = med(B);
+  return zP - 0.3 * (zP - zB); // el eje queda cerca de la persona: ella se mueve poco y el fondo, más
+}
+function finalDepth(d) {
+  const use = $("#use-person").checked && d.M;
+  return (use && refineWithPerson(d.raw, d.M, d.w, d.h, d)) || dilateDepth(d.raw, d.w, d.h);
+}
+
+// Devuelve D: Float32Array w×h con 0 = lo más lejano y 1 = lo más cercano.
+async function estimateDepth(src) {
+  setStatus("Calculando la profundidad…");
+  const img = rgbOf(src);
+  const dep = await ai("depth", { img, hq: S.hq }, [img.data.buffer]);
+  const D = rawImageToFloat(dep, 0, src.width, src.height); // claro = cerca
+  let lo = 1, hi = 0;
+  for (let i = 0; i < D.length; i++) { const v = D[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = Math.max(1e-3, hi - lo);
+  for (let i = 0; i < D.length; i++) D[i] = (D[i] - lo) / span;
+  return guidedRefine(D, src);
+}
+// Filtro guiado (He et al.): pega los bordes del mapa de profundidad (que viene borroso al agrandarlo) a los bordes de la foto.
+function guidedRefine(p, src) {
+  const w = src.width, h = src.height, n = w * h;
+  const px = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const I = new Float32Array(n);
+  for (let i = 0; i < n; i++) I[i] = (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) / 255;
+  const r = Math.max(2, Math.round(0.008 * Math.max(w, h))), eps = 0.002;
+  const N = boxSum(new Float32Array(n).fill(1), w, h, r);
+  const II = new Float32Array(n), Ip = new Float32Array(n);
+  for (let i = 0; i < n; i++) { II[i] = I[i] * I[i]; Ip[i] = I[i] * p[i]; }
+  const mI = boxSum(I, w, h, r), mp = boxSum(p, w, h, r), mII = boxSum(II, w, h, r), mIp = boxSum(Ip, w, h, r);
+  const a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = N[i], muI = mI[i] / k, mup = mp[i] / k;
+    const varI = mII[i] / k - muI * muI, cov = mIp[i] / k - muI * mup;
+    a[i] = cov / (varI + eps); b[i] = mup - a[i] * muI;
+  }
+  const ma = boxSum(a, w, h, r), mb = boxSum(b, w, h, r), q = new Float32Array(n);
+  for (let i = 0; i < n; i++) q[i] = Math.min(1, Math.max(0, (ma[i] / N[i]) * I[i] + mb[i] / N[i]));
+  return q;
+}
+// Aplana el fondo hacia un plano inclinado (mínimos cuadrados), para que se mueva entero y no "ondule".
+function flattenToPlane(D, w, h, isBg, keep = 0.35) {
+  let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, s1 = 0, sxz = 0, syz = 0, sz = 0;
+  for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) {
+    const i = y * w + x; if (!isBg(i)) continue;
+    const X = x / w, Y = y / h, Z = D[i];
+    sxx += X * X; sxy += X * Y; sx += X; syy += Y * Y; sy += Y; s1++; sxz += X * Z; syz += Y * Z; sz += Z;
+  }
+  if (s1 < 100) return D;
+  // Resuelve [sxx sxy sx; sxy syy sy; sx sy s1] · [a b c] = [sxz syz sz] por Cramer.
+  const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+  const A = [sxx, sxy, sx, sxy, syy, sy, sx, sy, s1], dA = det(A);
+  if (Math.abs(dA) < 1e-9) return D;
+  const col = (k, v) => { const m = A.slice(); m[k] = v[0]; m[k + 3] = v[1]; m[k + 6] = v[2]; return m; }, v = [sxz, syz, sz];
+  const a = det(col(0, v)) / dA, b = det(col(1, v)) / dA, c = det(col(2, v)) / dA;
+  const out = Float32Array.from(D);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!isBg(i)) continue;
+    out[i] = Math.min(1, Math.max(0, keep * D[i] + (1 - keep) * (a * (x / w) + b * (y / h) + c)));
+  }
+  return out;
+}
+
+// Crea una vista moviendo cada píxel (sx, sy) veces su cercanía: lo cercano tapa a lo lejano.
+// Los huecos que deja el sujeto al moverse se rellenan "en espejo" con la textura del fondo vecino
+// (no con una sola columna estirada) y se suavizan, para que el borde no se note.
+function warpView(sd, D, w, h, sx, sy) {
+  const img = new ImageData(w, h), od = img.data, z = new Float32Array(w * h).fill(-1);
+  const vert = sy !== 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, d = D[i];
+      const x0 = Math.floor(x + sx * d), y0 = vert ? Math.floor(y + sy * d) : y;
+      for (let yt = y0; yt <= (vert ? y0 + 1 : y0); yt++) {
+        if (yt < 0 || yt >= h) continue;
+        for (let xt = x0; xt <= x0 + 1; xt++) {
+          if (xt < 0 || xt >= w) continue;
+          const j = yt * w + xt;
+          if (d > z[j]) { z[j] = d; const a = i * 4, b = j * 4; od[b] = sd[a]; od[b + 1] = sd[a + 1]; od[b + 2] = sd[a + 2]; od[b + 3] = 255; }
+        }
+      }
+    }
+  }
+  const filled = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let x = 0;
+    while (x < w) {
+      if (z[row + x] >= 0) { x++; continue; }
+      let e = x; while (e < w && z[row + e] < 0) e++;
+      const L = x - 1, R = e;
+      let s = -1;
+      if (L >= 0 && R < w) s = z[row + L] <= z[row + R] ? L : R; // el lado más lejano es el fondo
+      else if (L >= 0) s = L; else if (R < w) s = R;
+      if (s >= 0) {
+        const dir = s === L ? -1 : 1, zb = z[row + s];
+        for (let k = x; k < e; k++) {
+          const t = s === L ? k - x : e - 1 - k;         // distancia al borde del hueco
+          let m = s + dir * t;                              // pixel espejo dentro del fondo
+          if (m < 0 || m >= w || z[row + m] < 0 || z[row + m] > zb + 0.08) m = s; // si el espejo cae en algo cercano, usa el borde
+          const a = (row + m) * 4, b = (row + k) * 4;
+          od[b] = od[a]; od[b + 1] = od[a + 1]; od[b + 2] = od[a + 2]; od[b + 3] = 255;
+          filled[row + k] = 1;
+        }
+      }
+      x = e;
+    }
+  }
+  // Suaviza solo lo rellenado (caja de 5×1 y luego 1×3) para borrar la costura.
+  const tmp = new Uint8ClampedArray(od);
+  for (let y = 0; y < h; y++) for (let x = 2; x < w - 2; x++) {
+    const p = y * w + x; if (!filled[p]) continue;
+    for (let c = 0; c < 3; c++) { let s = 0; for (let k = -2; k <= 2; k++) s += tmp[(p + k) * 4 + c]; od[p * 4 + c] = s / 5; }
+  }
+  tmp.set(od);
+  for (let y = 1; y < h - 1; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x; if (!filled[p]) continue;
+    for (let c = 0; c < 3; c++) od[p * 4 + c] = (tmp[(p - w) * 4 + c] + tmp[p * 4 + c] + tmp[(p + w) * 4 + c]) / 3;
+  }
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d", { willReadFrequently: true }).putImageData(img, 0, 0);
+  return c;
+}
+/* ---------------- Dibujo en la tarjeta gráfica (WebGL2, ray marching) ----------------
+   Para cada píxel de la vista, el shader recorre un "rayo" de cerca (profundidad 1) a lejos (0) y se queda con la
+   primera superficie que toca: así lo cercano tapa a lo lejano sin huecos ni dientes. Con capas, recorre el fondo
+   rellenado, luego la persona (con su borde suave) y luego el primer plano, y las mezcla. 2 rayos por píxel. */
+const GL = { gl: null, canvas: null, prog: null, loc: {}, tex: {}, broken: false };
+const GL_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uImg, uDep, uBg, uBgD, uA, uFgD, uFront, uRaw;
+uniform int uLayered, uHasFront;
+uniform vec2 uShift, uCenter, uTexel;
+uniform float uDolly, uFocus, uZoom;
+uniform float uBokeh; // radio máximo del desenfoque del fondo, en píxeles
+uniform float uSubj;  // profundidad del sujeto: lo que está a esa distancia queda nítido
+in vec2 vUv;
+out vec4 outColor;
+vec2 P(vec2 q, float z) {
+  q = 0.5 + (q - 0.5) / uZoom;
+  vec2 r = q - uShift * z;
+  return uCenter + (r - uCenter) / (1.0 + uDolly * (z - uFocus));
+}
+float march(sampler2D dep, vec2 q, int n, out vec2 hit) {
+  float pz = 1.0, pd = texture(dep, P(q, 1.0)).r - 1.0;
+  if (pd >= 0.0) { hit = P(q, 1.0); return 1.0; }
+  for (int i = 1; i <= n; i++) {
+    float z = 1.0 - float(i) / float(n);
+    vec2 p = P(q, z);
+    float d = texture(dep, p).r - z;
+    if (d >= 0.0) { float zh = mix(pz, z, clamp(pd / (pd - d), 0.0, 1.0)); hit = P(q, zh); return zh; }
+    pz = z; pd = d;
+  }
+  hit = P(q, 0.0); return 0.0;
+}
+float marchMasked(sampler2D dep, sampler2D msk, vec2 q, int n, out vec2 hit, out float a) {
+  float pz = 1.0, pd = -1.0; bool prev = false;
+  for (int i = 0; i <= n; i++) {
+    float z = 1.0 - float(i) / float(n);
+    vec2 p = P(q, z);
+    float m = texture(msk, p).r, d = texture(dep, p).r - z;
+    if (m > 0.03 && d >= 0.0) {
+      float zh = prev ? mix(pz, z, clamp(pd / (pd - d), 0.0, 1.0)) : z;
+      hit = P(q, zh); a = texture(msk, hit).r; return zh;
+    }
+    prev = m > 0.03; pz = z; pd = d;
+  }
+  a = 0.0; hit = q; return -1.0;
+}
+// Desenfoque tipo lente: 12 muestras en espiral (ángulo áureo) dentro de un disco de radio r.
+vec3 blurBg(vec2 h, float r) {
+  vec3 c = texture(uBg, h).rgb;
+  if (r < 0.5) return c;
+  for (int i = 0; i < 12; i++) {
+    float a = float(i) * 2.39996, rr = r * sqrt((float(i) + 0.5) / 12.0);
+    c += texture(uBg, h + vec2(cos(a), sin(a)) * rr * uTexel).rgb;
+  }
+  return c / 13.0;
+}
+vec3 shade(vec2 q) {
+  vec2 h;
+  if (uLayered == 0) { march(uDep, q, 40, h); return texture(uImg, h).rgb; }
+  float zb = march(uBgD, q, 24, h);
+  vec3 col = blurBg(h, uBokeh * clamp((uSubj - zb) / 0.4, 0.0, 1.0)); // más lejos del sujeto, más desenfoque
+  float a; vec2 hf;
+  float zf = marchMasked(uFgD, uA, q, 32, hf, a);
+  if (zf >= 0.0) col = mix(col, texture(uImg, hf).rgb, a);
+  if (uHasFront == 1) {
+    float af; vec2 hr;
+    float zr = marchMasked(uRaw, uFront, q, 32, hr, af);
+    if (zr >= 0.0 && zr > zf) col = mix(col, texture(uImg, hr).rgb, af);
+  }
+  return col;
+}
+void main() {
+  vec2 e = uTexel * 0.25;
+  outColor = vec4((shade(vUv - e) + shade(vUv + e)) * 0.5, 1.0);
+}`;
+function glOk() {
+  if (GL.broken) return false;
+  if (GL.gl && !GL.gl.isContextLost()) return true;
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false, premultipliedAlpha: false });
+    if (!gl) { GL.broken = true; return false; }
+    // Si el teléfono quita la tarjeta gráfica a la página (falta de memoria), la próxima vez se vuelve a crear.
+    c.addEventListener("webglcontextlost", (ev) => { ev.preventDefault(); GL.gl = null; GL.tex = {}; });
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec2 aPos; out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, GL_FRAG));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    gl.useProgram(p);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const ap = gl.getAttribLocation(p, "aPos"); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    for (const n of ["uImg", "uDep", "uBg", "uBgD", "uA", "uFgD", "uFront", "uRaw", "uLayered", "uHasFront", "uShift", "uCenter", "uTexel", "uDolly", "uFocus", "uZoom", "uBokeh", "uSubj"]) GL.loc[n] = gl.getUniformLocation(p, n);
+    ["uImg", "uDep", "uBg", "uBgD", "uA", "uFgD", "uFront", "uRaw"].forEach((n, i) => gl.uniform1i(GL.loc[n], i));
+    Object.assign(GL, { gl, canvas: c, prog: p, tex: {} });
+    return true;
+  } catch (err) { console.warn("Sin WebGL2: se dibuja en el procesador", err); GL.broken = true; return false; }
+}
+// Sube una imagen (lienzo, RGBA) o un mapa de un canal (Float32 0–1 o Uint8 0–255) a la unidad de textura `unit`.
+function glTex(unit, src, w, h) {
+  const gl = GL.gl;
+  if (!GL.tex[unit]) GL.tex[unit] = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, GL.tex[unit]);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  if (src instanceof HTMLCanvasElement) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  else if (src.length === w * h * 4) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src instanceof Uint8Array ? src : new Uint8Array(src.buffer, src.byteOffset, src.length));
+  else {
+    let u8 = src;
+    if (src instanceof Float32Array) { u8 = new Uint8Array(src.length); for (let i = 0; i < src.length; i++) u8[i] = Math.round(Math.min(1, Math.max(0, src[i])) * 255); }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, u8);
+  }
+}
+function glFrames(d) {
+  const gl = GL.gl, { w, h } = d, L = GL.loc;
+  GL.canvas.width = w; GL.canvas.height = h; gl.viewport(0, 0, w, h);
+  const layered = layeredOn(d);
+  glTex(0, d.src, w, h);
+  glTex(1, d.D, w, h);
+  if (layered) {
+    glTex(2, d.bgPix, w, h); glTex(3, d.bgD, w, h); glTex(4, d.Afg, w, h); glTex(5, d.Dfg, w, h);
+    if (d.front) { const f = new Uint8Array(d.front.length); for (let i = 0; i < f.length; i++) f[i] = d.front[i] ? 255 : 0; glTex(6, f, w, h); glTex(7, d.raw, w, h); }
+  }
+  gl.uniform1i(L.uLayered, layered ? 1 : 0);
+  gl.uniform1i(L.uHasFront, layered && d.front ? 1 : 0);
+  gl.uniform2f(L.uTexel, 1 / w, 1 / h);
+  // Dolly: centrado en el punto quieto, con la profundidad de ese punto como plano fijo.
+  const ax = Math.min(w - 1, Math.max(0, Math.round(S.anchor.x))), ay = Math.min(h - 1, Math.max(0, Math.round(S.anchor.y)));
+  gl.uniform2f(L.uCenter, ax / w, 1 - ay / h);
+  // En el dolly zoom el sujeto queda fijo: el plano sin cambio de tamaño es la profundidad del punto quieto (la cara).
+  gl.uniform1f(L.uFocus, layered ? d.Dfg[ay * w + ax] : d.D[ay * w + ax]);
+  const strength = Number($("#strength").value) / 100, dollyAmp = strength * 2;
+  const hasDolly = d.cs.some((c) => c[2]);
+  gl.uniform1f(L.uZoom, hasDolly ? 1 + dollyAmp * 0.6 : 1); // zoom fijo para que el dolly no muestre los bordes
+  // Desenfoque del fondo (solo con capas: hay un sujeto claro). Además disimula el fondo reconstruido por la IA.
+  gl.uniform1f(L.uBokeh, layered && $("#bokeh").checked ? Math.round(0.006 * Math.max(w, h)) : 0); // leve: en selfies el fondo está cerca
+  gl.uniform1f(L.uSubj, layered ? d.Dfg[ay * w + ax] : 1);
+  return d.cs.map(([cx, cy, cz]) => {
+    gl.uniform2f(L.uShift, (-cx * d.half) / w, (cy * d.half) / h); // en el lienzo "y" baja; en WebGL sube
+    gl.uniform1f(L.uDolly, (cz || 0) * dollyAmp);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d", { willReadFrequently: true }).drawImage(GL.canvas, 0, 0);
+    return c;
+  });
+}
+function buildDepthFrames() {
+  const d = S.depth;
+  d.half = (Number($("#strength").value) / 100) * d.w / 2;
+  if (glOk()) {
+    try { d.engine = "gpu"; return glFrames(d); }
+    catch (err) { console.warn("WebGL falló; se dibuja en el procesador", err); GL.broken = true; }
+  }
+  d.engine = "cpu";
+  const sd = d.src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, d.w, d.h).data;
+  const layered = layeredOn(d);
+  return d.cs.map(([cx, cy]) => layered ? renderLayered(d, sd, -cx * d.half, -cy * d.half) : warpView(sd, d.D, d.w, d.h, -cx * d.half, -cy * d.half));
+}
+function setSpeed(ms) {
+  S.speed = ms; $("#speed").value = String(ms); $("#speed-out").textContent = ms + " ms";
+}
+async function setMotion(motion) {
+  if (!S.depth || S.busy) return;
+  S.busy = true;
+  S.motion = S.depth.motion = motion;
+  S.depth.cs = motionPath(motion);
+  setSpeed(SPEED_BY_MOTION[motion]);
+  setStatus("Creando las vistas…"); await sleep(20);
+  swapFrames(buildDepthFrames());
+  align(); tick = 0; refresh();
+  setStatus({ wiggle: "Wiggle: 4 vistas, como una cámara 3D de 4 lentes.", smooth: "Suave: barrido fluido de lado a lado.",
+    orbit: "Órbita: la cámara gira en círculo alrededor del sujeto.", dolly: "Dolly: zoom de cine; el sujeto queda fijo y el fondo se acerca y se aleja." }[motion] || "", "ok");
+  S.busy = false;
+}
+document.querySelectorAll("#seg-motion button").forEach((b) => b.addEventListener("click", () => setMotion(b.dataset.motion)));
+async function makeDepth3D(input, opts = {}) {
+  if (S.busy) return;
+  S.busy = true;
+  $("#depth-btn").disabled = true;
+  showTab("edit");
+  const src = toCanvas(input, input.width, input.height, DEPTH_SIDE);
+  const ip = opts.iphone; // profundidad medida por el iPhone (HEIC en modo Retrato), si la trae
+  try {
+    setFrames([src]);
+    let raw;
+    if (ip) {
+      setStatus("Usando la profundidad medida por el iPhone…"); await sleep(20);
+      // Disparidad (1/metros) → 0 lejos … 1 cerca, al tamaño de la foto; el filtro guiado pega sus bordes (480×640) a la foto.
+      raw = guidedRefine(rawImageToFloat({ data: ip.D8, width: ip.w, height: ip.h, channels: 1 }, 0, src.width, src.height), src);
+    } else {
+      setStatus("Cargando la IA de profundidad…");
+      raw = await estimateDepth(src);
+    }
+    let M = null;
+    try { M = await estimatePerson(src); } catch (err) { console.warn("Recorte de persona no disponible", err); }
+    if (M) { S.personCheck = looksLikePerson(M, raw, src.width, src.height); if (!S.personCheck.ok) M = null; }
+    const depth = { src, raw, M, D: null, w: src.width, h: src.height, motion: S.motion, cs: motionPath(S.motion), half: 0, view: null };
+    depth.D = finalDepth(depth);
+    depth.focus = computeFocus(depth);
+    let autoV = autoStrength(depth);
+    if (ip) {
+      // Relieve físico: como si la cámara se moviera 1 cm a cada lado. Desplazamiento = base × focal(px) × disparidad.
+      // Focal aproximada de un iPhone (~26 mm equivalentes): 0,7 × lado mayor de la foto.
+      const fpx = 0.7 * Math.max(src.width, src.height), halfPx = 0.01 * fpx * (ip.dmax - ip.dmin);
+      autoV = Math.min(8, Math.max(2, Math.round(((2 * halfPx) / src.width) * 100 * 2) / 2));
+      $("#strength").value = String(autoV); $("#strength-out").textContent = String(autoV).replace(".", ",") + " %";
+      depth.measured = true;
+    }
+    let filled = false;
+    if (M && depth.pMed != null) {
+      try { await buildBackgroundLayer(depth); filled = true; }
+      catch (err) { console.warn("Relleno de fondo no disponible", err); depth.bgPix = null; }
+    }
+    S.depth = depth;
+    setSpeed(SPEED_BY_MOTION[S.motion]);
+    setStatus("Creando las vistas…"); await sleep(20);
+    const W = src.width, H = src.height, D = depth.D;
+    let ax = W / 2, ay = H / 2;
+    if (M) {
+      // Punto quieto inicial: la cara (centro de la parte alta de la silueta).
+      let top = H, bot = 0;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (M[y * W + x] > 0.5) { if (y < top) top = y; if (y > bot) bot = y; }
+      const yFace = Math.round(top + (bot - top) * 0.22), band = Math.max(4, Math.round((bot - top) * 0.06));
+      let sx = 0, cnt = 0;
+      for (let y = Math.max(0, yFace - band); y < Math.min(H, yFace + band); y += 2) for (let x = 0; x < W; x += 2) if (M[y * W + x] > 0.5) { sx += x; cnt++; }
+      if (cnt) { ax = sx / cnt; ay = yFace; }
+    } else {
+      // Sin persona: lo más cercano de la zona central (suele ser el sujeto).
+      let best = -1;
+      for (let y = Math.round(H * 0.3); y < H * 0.7; y += 4)
+        for (let x = Math.round(W * 0.3); x < W * 0.7; x += 4) { const v = D[y * W + x]; if (v > best) { best = v; ax = x; ay = y; } }
+    }
+    S.anchor = { x: ax, y: ay }; // antes de crear las vistas: el dolly se centra en este punto
+    const frames = buildDepthFrames();
+    setFrames(frames, { depth, anchor: { x: ax, y: ay } });
+    $("#use-person").disabled = !M;
+    $("#use-inpaint").disabled = !filled;
+    setStatus(M ? (filled ? "Listo: persona recortada y fondo rellenado con IA. La escena gira alrededor tuyo; si prefieres que algo quede quieto, tócalo."
+                          : "Listo: persona recortada con IA (no se pudo rellenar el fondo). La escena gira alrededor tuyo; si prefieres que algo quede quieto, tócalo.")
+                : "Listo: 3D creado solo con la profundidad (no hay una persona). Para separar un objeto del fondo, usa «Tocar el sujeto».", "ok");
+    $("#status").textContent += ` Relieve automático: ${String(autoV).replace(".", ",")} %.`;
+    if (ip) $("#status").textContent += ` Profundidad medida por el iPhone (${ip.w}×${ip.h}, de ${(1 / ip.dmax).toFixed(2).replace(".", ",")} a ${(1 / ip.dmin).toFixed(1).replace(".", ",")} m).`;
+    else if (opts.note) $("#status").textContent += " " + opts.note;
+  } catch (err) {
+    console.error(err);
+    const where = /claude\.ai|claudeusercontent/.test(location.hostname) || window.claude ? " Esta versión no puede descargar la IA: abre https://paralaje.pages.dev." : " Revisa la conexión a internet e intenta de nuevo.";
+    setStatus("No se pudo usar la IA de profundidad." + where, "err");
+  }
+  $("#depth-btn").disabled = false;
+  S.busy = false;
+}
+let strengthTimer = null;
+$("#strength").addEventListener("input", (e) => {
+  $("#strength-out").textContent = String(e.target.value).replace(".", ",") + " %";
+  clearTimeout(strengthTimer);
+  strengthTimer = setTimeout(() => {
+    if (!S.depth) return;
+    swapFrames(buildDepthFrames());
+    align(); refresh();
+  }, 120);
+});
+$("#depth-btn").addEventListener("click", () => { if (S.frames[0]) makeDepth3D(S.frames[0]); });
+$("#use-person").addEventListener("change", async () => {
+  if (!S.depth || S.busy) return;
+  S.busy = true;
+  setStatus("Creando las vistas…"); await sleep(20);
+  S.depth.D = finalDepth(S.depth); S.depth.view = null;
+  S.depth.focus = computeFocus(S.depth);
+  swapFrames(buildDepthFrames());
+  align(); refresh();
+  setStatus($("#use-person").checked ? "Recorte de persona activado." : "Recorte de persona desactivado: solo profundidad.", "ok");
+  S.busy = false;
+});
+$("#bokeh").addEventListener("change", async () => {
+  if (!S.depth || S.busy) return;
+  S.busy = true; setStatus("Creando las vistas…"); await sleep(20);
+  swapFrames(buildDepthFrames()); align(); refresh();
+  setStatus($("#bokeh").checked ? "Fondo desenfocado según su distancia, como el modo retrato." : "Fondo nítido.", "ok");
+  S.busy = false;
+});
+$("#use-inpaint").addEventListener("change", async () => {
+  if (!S.depth || S.busy) return;
+  S.busy = true;
+  setStatus("Creando las vistas…"); await sleep(20);
+  swapFrames(buildDepthFrames());
+  align(); refresh();
+  setStatus($("#use-inpaint").checked ? "Fondo rellenado con IA detrás de la persona." : "Relleno con IA desactivado: los bordes se completan copiando el fondo vecino.", "ok");
+  S.busy = false;
+});
+document.querySelectorAll(".file-one").forEach((inp) => inp.addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { const r = await readIphoneDepth(f); makeDepth3D(await loadFile(f), r || {}); } catch (err) { setStatus(err.message, "err"); }
+}));
+
+/* ---------------- Fotos del iPhone: profundidad medida dentro del HEIC ----------------
+   Las fotos en modo Retrato (y muchas con personas en iPhone recientes) traen, además de la foto, una imagen
+   auxiliar con la disparidad (1/metros) medida por las dos cámaras, el LiDAR o la cámara frontal TrueDepth.
+   Se lee la estructura HEIF (cajas ISO BMFF), se busca esa imagen auxiliar y se reempaqueta sola en un HEIC mínimo
+   para que el navegador (Safari) la decodifique. */
+const HEIF = (() => {
+  const u32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const u16 = (b, o) => (b[o] << 8) | b[o + 1];
+  const uN = (b, o, n) => { let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[o + i]; return v; };
+  const str4 = (b, o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+  function boxes(b, off, end) {
+    const out = [];
+    while (off + 8 <= end) {
+      let size = u32(b, off), hdr = 8; const type = str4(b, off + 4);
+      if (size === 1) { size = uN(b, off + 8, 8); hdr = 16; } else if (size === 0) size = end - off;
+      if (size < hdr || off + size > end) break;
+      out.push({ type, start: off, body: off + hdr, end: off + size });
+      off += size;
+    }
+    return out;
+  }
+  function parse(b) {
+    const top = boxes(b, 0, b.length), ftyp = top.find((x) => x.type === "ftyp"), meta = top.find((x) => x.type === "meta");
+    if (!ftyp || !meta) return null;
+    const brand = str4(b, ftyp.body);
+    if (!/^(heic|heix|mif1|msf1|heim|heis|hevc)$/.test(brand)) return null;
+    const items = new Map(), props = [], iloc = new Map(), refs = [];
+    let primary = 0, idat = null;
+    for (const x of boxes(b, meta.body + 4, meta.end)) {
+      const v = b[x.body];
+      if (x.type === "pitm") primary = v === 0 ? u16(b, x.body + 4) : u32(b, x.body + 4);
+      else if (x.type === "idat") idat = x;
+      else if (x.type === "iinf") {
+        const n0 = x.body + 4 + (v === 0 ? 2 : 4);
+        for (const e of boxes(b, n0, x.end)) {
+          if (e.type !== "infe") continue;
+          const ver = b[e.body]; let p = e.body + 4;
+          const id = ver < 3 ? u16(b, p) : u32(b, p); p += ver < 3 ? 2 : 4; p += 2;
+          items.set(id, { id, type: str4(b, p), props: [] });
+        }
+      } else if (x.type === "iref") {
+        const sz = v === 0 ? 2 : 4;
+        for (const r of boxes(b, x.body + 4, x.end)) {
+          const from = uN(b, r.body, sz), n = u16(b, r.body + sz), to = [];
+          for (let k = 0; k < n; k++) to.push(uN(b, r.body + sz + 2 + k * sz, sz));
+          refs.push({ type: r.type, from, to });
+        }
+      } else if (x.type === "iprp") {
+        for (const y of boxes(b, x.body, x.end)) {
+          if (y.type === "ipco") for (const pbox of boxes(b, y.body, y.end)) props.push(pbox);
+          if (y.type === "ipma") {
+            const flags = uN(b, y.body + 1, 3); let p = y.body + 4; const n = u32(b, p); p += 4;
+            for (let k = 0; k < n; k++) {
+              const id = b[y.body] < 1 ? u16(b, p) : u32(b, p); p += b[y.body] < 1 ? 2 : 4;
+              const cnt = b[p++], list = [];
+              for (let j = 0; j < cnt; j++) {
+                let idx, ess;
+                if (flags & 1) { const w = u16(b, p); p += 2; ess = !!(w & 0x8000); idx = w & 0x7fff; } else { ess = !!(b[p] & 0x80); idx = b[p] & 0x7f; p++; }
+                if (idx) list.push({ box: props[idx - 1], ess });
+              }
+              if (items.has(id)) items.get(id).props = list; else items.set(id, { id, type: "?", props: list });
+            }
+          }
+        }
+      } else if (x.type === "iloc") {
+        let p = x.body + 4;
+        const offSize = b[p] >> 4, lenSize = b[p] & 15, baseSize = b[p + 1] >> 4, idxSize = v === 1 || v === 2 ? b[p + 1] & 15 : 0; p += 2;
+        const n = v < 2 ? u16(b, p) : u32(b, p); p += v < 2 ? 2 : 4;
+        for (let k = 0; k < n; k++) {
+          const id = v < 2 ? u16(b, p) : u32(b, p); p += v < 2 ? 2 : 4;
+          let method = 0; if (v === 1 || v === 2) { method = u16(b, p) & 15; p += 2; }
+          p += 2; // data_reference_index
+          const base = uN(b, p, baseSize); p += baseSize;
+          const ne = u16(b, p); p += 2; const ext = [];
+          for (let j = 0; j < ne; j++) { p += idxSize; const off = uN(b, p, offSize); p += offSize; const len = uN(b, p, lenSize); p += lenSize; ext.push({ off: base + off, len }); }
+          iloc.set(id, { method, ext });
+        }
+      }
+    }
+    // Los mosaicos que forman la foto principal pueden ser muchos: se guardan sus propiedades igual que el resto.
+    for (const it of items.values()) {
+      const aux = it.props.find((q) => q.box && q.box.type === "auxC");
+      it.aux = aux ? new TextDecoder().decode(b.subarray(aux.box.body + 4, aux.box.end)).replace(/\0.*$/s, "") : null;
+    }
+    return { b, primary, items, iloc, refs, idat };
+  }
+  function itemData(h, id) {
+    const loc = h.iloc.get(id); if (!loc) return null;
+    const parts = loc.ext.map((e) => (loc.method === 1 && h.idat ? h.b.subarray(h.idat.body + e.off, h.idat.body + e.off + e.len) : h.b.subarray(e.off, e.off + e.len)));
+    const total = parts.reduce((a, q) => a + q.length, 0), out = new Uint8Array(total); let o = 0;
+    for (const q of parts) { out.set(q, o); o += q.length; }
+    return out;
+  }
+  // HEIC mínimo con una sola imagen (la auxiliar), para que el navegador la decodifique como si fuera una foto.
+  function single(h, id) {
+    const it = h.items.get(id), data = itemData(h, id);
+    const keep = it.props.filter((q) => q.box && q.box.type !== "auxC");
+    const enc = new TextEncoder();
+    const box = (type, ...parts) => { const len = 8 + parts.reduce((a, q) => a + q.length, 0), o = new Uint8Array(len); new DataView(o.buffer).setUint32(0, len); o.set(enc.encode(type), 4); let p = 8; for (const q of parts) { o.set(q, p); p += q.length; } return o; };
+    const bytes = (...a) => new Uint8Array(a);
+    const be32 = (v) => bytes(v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255), be16 = (v) => bytes(v >> 8 & 255, v & 255);
+    const ftyp = box("ftyp", enc.encode("heic"), be32(0), enc.encode("mif1"), enc.encode("heic"));
+    const hdlr = box("hdlr", be32(0), be32(0), enc.encode("pict"), be32(0), be32(0), be32(0), bytes(0));
+    const pitm = box("pitm", be32(0), be16(1));
+    const iinf = box("iinf", be32(0), be16(1), box("infe", bytes(2, 0, 0, 0), be16(1), be16(0), enc.encode("hvc1"), bytes(0)));
+    const ipco = box("ipco", ...keep.map((q) => h.b.slice(q.box.start, q.box.end)));
+    const ipma = box("ipma", be32(0), be32(1), be16(1), bytes(keep.length), ...keep.map((q, i) => bytes(((q.ess || q.box.type === "hvcC") ? 0x80 : 0) | (i + 1))));
+    const iprp = box("iprp", ipco, ipma);
+    const mkIloc = (off) => box("iloc", be32(0), bytes(0x44, 0x00), be16(1), be16(1), be16(0), be16(1), be32(off), be32(data.length));
+    let meta = box("meta", be32(0), hdlr, pitm, iinf, mkIloc(0), iprp);
+    const dataOff = ftyp.length + meta.length + 8;
+    meta = box("meta", be32(0), hdlr, pitm, iinf, mkIloc(dataOff), iprp);
+    const mdat = box("mdat", data);
+    const out = new Uint8Array(ftyp.length + meta.length + mdat.length);
+    out.set(ftyp, 0); out.set(meta, ftyp.length); out.set(mdat, ftyp.length + meta.length);
+    return out;
+  }
+  return { parse, itemData, single };
+})();
+
+// Busca la profundidad del iPhone en el archivo. Devuelve { D8 (0–255, cerca = claro), w, h, dmin, dmax } o null.
+async function readIphoneDepth(file) {
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (String.fromCharCode(...head.subarray(4, 8)) !== "ftyp") return { note: /jpe?g/i.test(file.type) ? "(La foto llegó como JPEG: no trae la profundidad del iPhone.)" : "" };
+  let h;
+  try { h = HEIF.parse(new Uint8Array(await file.arrayBuffer())); } catch (e) { return null; }
+  if (!h) return null;
+  // Imagen auxiliar de profundidad/disparidad ligada a la foto principal.
+  const auxIds = h.refs.filter((r) => r.type === "auxl" && r.to.includes(h.primary)).map((r) => r.from);
+  const dep = auxIds.map((id) => h.items.get(id)).find((it) => it && it.type === "hvc1" && /auxid:2|depth|disparity/i.test(it.aux || ""));
+  if (!dep) return { note: "(Esta foto HEIC no trae mapa de profundidad del iPhone; se calculó con IA. Usa el modo Retrato.)" };
+  // Metadatos XMP de esa imagen: tipo (disparidad o distancia) y rango real.
+  let kind = "disparity", fmin = 0, fmax = 1;
+  const xmpRef = h.refs.find((r) => r.type === "cdsc" && r.to.includes(dep.id) && h.items.get(r.from) && h.items.get(r.from).type === "mime");
+  if (xmpRef) {
+    const x = new TextDecoder().decode(HEIF.itemData(h, xmpRef.from) || new Uint8Array());
+    const g = (k) => { const m = x.match(new RegExp(k + '="([^"]+)"')) || x.match(new RegExp("<[^>]*" + k + ">([^<]+)<")); return m ? m[1] : null; };
+    kind = (g("AuxiliaryImageType") || "disparity").toLowerCase();
+    fmin = parseFloat(g("FloatMinValue") || "0"); fmax = parseFloat(g("FloatMaxValue") || "1");
+  }
+  // Decodificar la imagen auxiliar (HEVC): el navegador lo hace si se la entrega como HEIC propio.
+  const blob = new Blob([HEIF.single(h, dep.id)], { type: "image/heic" });
+  const url = URL.createObjectURL(blob);
+  let img;
+  try {
+    img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("no decodifica")); im.src = url; });
+  } catch (e) {
+    return { note: "(La foto trae profundidad del iPhone, pero este navegador no puede leerla; ábrela en Safari. Se calculó con IA.)" };
+  } finally { URL.revokeObjectURL(url); }
+  const w = img.naturalWidth, hh = img.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = hh;
+  const g2 = c.getContext("2d", { willReadFrequently: true }); g2.drawImage(img, 0, 0);
+  const px = g2.getImageData(0, 0, w, hh).data; releaseCanvas(c);
+  const D8 = new Uint8Array(w * hh);
+  let dmin = fmin, dmax = fmax;
+  if (kind.startsWith("depth")) {
+    // Distancia en metros → disparidad 1/m (el paralaje es proporcional a la disparidad).
+    const near = Math.max(0.05, fmin), far = Math.max(near + 0.01, fmax);
+    dmin = 1 / far; dmax = 1 / near;
+    for (let i = 0; i < D8.length; i++) { const z = fmin + (px[i * 4] / 255) * (fmax - fmin); D8[i] = Math.round(((1 / Math.max(0.05, z) - dmin) / (dmax - dmin)) * 255); }
+  } else for (let i = 0; i < D8.length; i++) D8[i] = px[i * 4];
+  return { iphone: { D8, w, h: hh, dmin, dmax } };
+}
+
+/* ---------------- Captura ---------------- */
+const video = $("#video");
+let stream = null, camOk = false;
+async function startCam() {
+  if (stream) return;
+  const msg = $("#cam-msg");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.hidden = false; camOk = false; updateCapUI(); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    // Si el teléfono entregó otra cámara de la pedida, se respeta la que llegó.
+    const got = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+    if (got === "user" || got === "environment") S.facing = got;
+    updateFlipUI();
+    video.srcObject = stream;
+    await video.play();
+    msg.hidden = true; camOk = true;
+  } catch (err) {
+    stream = null; msg.hidden = false; camOk = false;
+  }
+  updateCapUI();
+}
+function stopCam() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null; video.srcObject = null;
+}
+function updateCapUI() {
+  const n = S.nTarget, k = S.captures.length;
+  const strip = $("#strip");
+  strip.textContent = "";
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "slot" + (S.captures[i] ? " filled" : "");
+    if (S.captures[i]) { const im = document.createElement("img"); im.alt = "Vista " + (i + 1); im.src = S.captures[i].thumb; s.append(im); }
+    else s.textContent = String(i + 1);
+    strip.append(s);
+  }
+  const single = n === 1, vid = n === "v";
+  strip.hidden = single || vid;
+  $("#hud-count").hidden = single || vid;
+  $("#hud-count").textContent = Math.min(k + 1, n) + "/" + n;
+  const step = n === 3 ? "3 cm" : "2 cm";
+  $("#hud-hint").textContent = vid ? "Toca y desliza →" : single ? "Una foto: la IA crea el 3D" : k === 0 ? "Encuadra y dispara" : `Muévete ${step} a la derecha →`;
+  $("#cap-hint-1").hidden = !single;
+  $("#quality-row-cap").hidden = !single;
+  $("#cap-hint-v").hidden = !vid;
+  $("#cap-hint-n").hidden = single || vid;
+  const ghost = $("#ghost");
+  if (k > 0 && camOk) { ghost.src = S.captures[k - 1].thumb; ghost.hidden = false; } else ghost.hidden = true;
+  const burstOk = camOk && !single && !vid;
+  $("#burst").disabled = !burstOk;
+  $("#burst").closest("label").style.opacity = burstOk ? "1" : "0.45";
+}
+function addCapture(canvas) {
+  if (S.nTarget === 1) { makeDepth3D(canvas); return; }
+  S.captures.push({ canvas, thumb: thumbURL(canvas, 480) });
+  if (S.captures.length >= S.nTarget) {
+    const frames = S.captures.map((c) => c.canvas);
+    S.captures = [];
+    updateCapUI();
+    showTab("edit");
+    setRealFrames(frames, "Listo. Toca el sujeto principal para dejarlo quieto.");
+  } else updateCapUI();
+}
+// Diferencia media (0–255) entre la primera y la última vista ya alineadas: casi 0 = fotos iguales, sin paralaje.
+function parallaxLevel() {
+  const n = S.frames.length;
+  if (n < 2) return 0;
+  const w = 96, h = Math.max(1, Math.round((96 * S.crop.h) / S.crop.w));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  drawFrame(ctx, 0, w, h); const a = ctx.getImageData(0, 0, w, h).data;
+  drawFrame(ctx, n - 1, w, h); const b = ctx.getImageData(0, 0, w, h).data;
+  let s = 0;
+  for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+  return s / (w * h * 3);
+}
+$("#to-ai").addEventListener("click", () => { if (S.frames[0]) makeDepth3D(S.frames[0]); });
+function grab() {
+  const c = toCanvas(video, video.videoWidth, video.videoHeight);
+  if (S.facing !== "user") return c;
+  // Frontal: se guarda espejada, igual que se ve en el visor (como una selfie).
+  const m = document.createElement("canvas"); m.width = c.width; m.height = c.height;
+  const g = m.getContext("2d", { willReadFrequently: true });
+  g.translate(m.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0);
+  return m;
+}
+function updateFlipUI() {
+  const front = S.facing === "user";
+  video.classList.toggle("mirror", front);
+  $("#flip-label").textContent = front ? "Frontal" : "Trasera";
+  $("#flip").setAttribute("aria-label", front ? "Cambiar a la cámara trasera" : "Cambiar a la cámara frontal");
+  $("#file-cam").setAttribute("capture", S.facing);
+}
+$("#flip").addEventListener("click", async () => {
+  S.facing = S.facing === "user" ? "environment" : "user";
+  S.captures = []; // las vistas de una cámara no sirven con la otra
+  updateFlipUI();
+  if (camOk || stream) { stopCam(); await startCam(); } else updateCapUI();
+});
+$("#shutter").addEventListener("click", async () => {
+  if (S.nTarget === "v") { if (!camOk) $("#file-video").click(); else recordSlide(); return; }
+  if (!camOk) { $("#file-cam").click(); return; }
+  if (!video.videoWidth) return;
+  const flash = () => { const f = $(".finder"); f.animate([{ filter: "brightness(1.8)" }, { filter: "none" }], { duration: 180 }); };
+  if ($("#burst").checked) {
+    $("#shutter").disabled = true;
+    S.captures = [];
+    $("#hud-hint").textContent = "¡Desliza a la derecha!";
+    await sleep(250);
+    for (let i = 0; i < S.nTarget; i++) { flash(); addCapture(grab()); if (i < S.nTarget - 1) await sleep(220); }
+    $("#shutter").disabled = false;
+  } else { flash(); addCapture(grab()); }
+});
+$("#file-cam").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (f) addCapture(await loadFile(f));
+});
+async function importFiles(e) {
+  const files = Array.from(e.target.files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  e.target.value = "";
+  if (!files.length) return;
+  try {
+    setStatus("Cargando " + files.length + " imagen(es)…");
+    if (files.length === 1) { // una foto del iPhone con profundidad medida pasa directo al 3D
+      const r = await readIphoneDepth(files[0]);
+      if (r && r.iphone) { makeDepth3D(await loadFile(files[0]), r); return; }
+    }
+    const frames = await Promise.all(files.map(loadFile));
+    showTab("edit");
+    if (frames.length > 1) setRealFrames(frames, `Listo: ${frames.length} vistas alineadas. Toca el sujeto para dejarlo quieto.`);
+    else setFrames(frames);
+  } catch (err) { setStatus(err.message, "err"); }
+}
+$("#file-many").addEventListener("change", importFiles);
+$("#file-many-2").addEventListener("change", importFiles);
+$("#reset-cap").addEventListener("click", () => { S.captures = []; updateCapUI(); });
+document.querySelectorAll("#seg-n button").forEach((b) => b.addEventListener("click", () => {
+  S.nTarget = b.dataset.n === "v" ? "v" : Number(b.dataset.n); S.captures = [];
+  document.querySelectorAll("#seg-n button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  updateCapUI();
+}));
+
+/* ---------------- Pestañas ---------------- */
+function showTab(name) {
+  if (tool.kind && name !== "edit") exitTool();
+  for (const [t, v] of [["cap", "#view-cap"], ["edit", "#view-edit"], ["gal", "#view-gal"]]) {
+    $(v).hidden = t !== name;
+    $("#tab-" + t).setAttribute("aria-selected", String(t === name));
+  }
+  if (name === "cap") { updateCapUI(); startCam(); } else stopCam();
+  if (name === "gal") renderGallery();
+}
+$("#tab-cap").addEventListener("click", () => showTab("cap"));
+$("#tab-edit").addEventListener("click", () => showTab("edit"));
+$("#tab-gal").addEventListener("click", () => showTab("gal"));
+$("#go-cap").addEventListener("click", () => showTab("cap"));
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopCam(); else if (!$("#view-cap").hidden) startCam(); });
+
+/* Generador pseudoaleatorio con semilla (grano de película: cada vista tiene su propio grano, siempre igual). */
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------------- Recorte: tocar el sujeto (SlimSAM) y pincel ---------------- */
+// Captura el puntero para seguir el dedo aunque salga del lienzo (si el navegador no lo permite, se sigue igual).
+function capture(e) { try { out.setPointerCapture(e.pointerId); } catch (err) { /* sin captura */ } }
+const tool = { kind: null, M: null, base: null, k: 1, points: [], embSrc: null, embedding: null, brush: "add", last: null, raf: 0 };
+function drawToolView() {
+  const d = S.depth, W = out.width, H = out.height;
+  octx.drawImage(tool.base, 0, 0, W, H);
+  const ov = octx.getImageData(0, 0, W, H), p = ov.data, M = tool.M, k = tool.k;
+  for (let y = 0; y < H; y++) {
+    const row = Math.min(d.h - 1, Math.round(y / k)) * d.w;
+    for (let x = 0; x < W; x++) {
+      const m = M[row + Math.min(d.w - 1, Math.round(x / k))], j = (y * W + x) * 4;
+      if (m > 0.02) { const a = 0.5 * m; p[j] = p[j] * (1 - a) + 39 * a; p[j + 1] = p[j + 1] * (1 - a) + 211 * a; p[j + 2] = p[j + 2] * (1 - a) + 223 * a; }
+      else { p[j] *= 0.55; p[j + 1] *= 0.55; p[j + 2] *= 0.55; } // fuera del sujeto, más oscuro
+    }
+  }
+  octx.putImageData(ov, 0, 0);
+  octx.fillStyle = "#ff4b5c";
+  for (const q of tool.points) { octx.beginPath(); octx.arc(q.x * W, q.y * H, 6, 0, 7); octx.fill(); }
+}
+function scheduleToolDraw() { if (!tool.raf) tool.raf = requestAnimationFrame(() => { tool.raf = 0; drawToolView(); }); }
+async function enterTool(kind) {
+  const d = S.depth;
+  if (!d || S.busy) return;
+  if (manual.on) { $("#manual").checked = false; await setManual(false); }
+  tool.kind = kind; tool.points = []; tool.last = null;
+  tool.M = d.M ? Float32Array.from(d.M) : new Float32Array(d.w * d.h);
+  tool.k = Math.min(1, 720 / Math.max(d.w, d.h));
+  releaseCanvas(tool.base);
+  tool.base = toCanvas(d.src, d.w, d.h, 720);
+  out.width = Math.round(d.w * tool.k); out.height = Math.round(d.h * tool.k);
+  $("#mark").hidden = true;
+  document.body.classList.add("tool-on");
+  $("#edit-hint").hidden = true;
+  $("#tool-bar").hidden = false; $("#brush-row").hidden = kind !== "brush";
+  $("#tool-hint").textContent = kind === "pick"
+    ? "Toca el sujeto (persona, mascota, objeto). Cada toque agrega otra parte. Lo celeste es lo que quedará adelante."
+    : "Pinta con el dedo lo que le falta al sujeto; con «Quitar», borra lo que sobra. Lo celeste quedará adelante.";
+  drawToolView();
+  if (kind === "pick" && tool.embSrc !== d.src) {
+    const img = rgbOf(d.src);
+    tool.embedding = ai("samEmbed", { img }, [img.data.buffer])
+      .then(() => { tool.embSrc = d.src; setStatus("Listo: toca el sujeto.", "ok"); })
+      .catch((err) => { setStatus("No se pudo cargar la IA para elegir sujetos. Usa el pincel. (" + err.message + ")", "err"); tool.embedding = null; });
+  } else if (kind === "pick") setStatus("Toca el sujeto.", "ok");
+  else setStatus("");
+}
+function exitTool() {
+  tool.kind = null; tool.points = [];
+  releaseCanvas(tool.base); tool.base = null;
+  document.body.classList.remove("tool-on");
+  $("#tool-bar").hidden = true;
+  $("#edit-hint").hidden = S.frames.length < 2;
+  paused = false;
+  layoutPreview();
+  if (S.mode === "wiggle") paintPreview(sequence()[tick % sequence().length]);
+  loop();
+}
+function toolPoint(e) {
+  const r = out.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+}
+const brushRadius = () => (Number($("#brush-size").value) / 100) * Math.max(S.depth.w, S.depth.h) * 0.5; // en píxeles de la foto
+function brushStamp(p) {
+  const d = S.depth, rr = brushRadius(), soft = rr * 0.35;
+  const cx = p.x * d.w, cy = p.y * d.h, M = tool.M, add = tool.brush === "add";
+  const x0 = Math.max(0, Math.floor(cx - rr)), x1 = Math.min(d.w - 1, Math.ceil(cx + rr));
+  const y0 = Math.max(0, Math.floor(cy - rr)), y1 = Math.min(d.h - 1, Math.ceil(cy + rr));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const f = Math.min(1, Math.max(0, (rr - Math.hypot(x - cx, y - cy)) / soft));
+    if (!f) continue;
+    const i = y * d.w + x;
+    M[i] = add ? Math.max(M[i], f) : Math.min(M[i], 1 - f);
+  }
+}
+// Traza desde el último punto con sellos cada 1/3 del radio, para que el trazo salga continuo aunque el dedo vaya rápido.
+function strokeTo(p) {
+  const d = S.depth;
+  if (tool.last) {
+    const dist = Math.hypot((p.x - tool.last.x) * d.w, (p.y - tool.last.y) * d.h);
+    const n = Math.max(1, Math.ceil(dist / Math.max(1, brushRadius() / 3)));
+    for (let s = 1; s <= n; s++) brushStamp({ x: tool.last.x + ((p.x - tool.last.x) * s) / n, y: tool.last.y + ((p.y - tool.last.y) * s) / n });
+  } else brushStamp(p);
+  tool.last = p;
+  scheduleToolDraw();
+}
+out.addEventListener("pointerdown", async (e) => {
+  if (manual.on && !tool.kind) { capture(e); showManual(toolPoint(e).x); return; }
+  if (!tool.kind) return;
+  e.preventDefault();
+  const p = toolPoint(e);
+  if (tool.kind === "brush") { capture(e); tool.last = null; strokeTo(p); return; }
+  if (!tool.embedding) return;
+  setStatus("Buscando el sujeto…");
+  await tool.embedding;
+  if (tool.embSrc !== S.depth.src) return;
+  tool.points.push({ x: p.x, y: p.y, label: 1 });
+  try {
+    const r = await ai("samMask", { points: tool.points });
+    // Borde suave de 1–2 px para que la mezcla con el fondo no se vea recortada.
+    const d = S.depth, hard = rawImageToFloat(r, 0, d.w, d.h), rad = Math.max(1, Math.round(Math.max(d.w, d.h) / 700));
+    const sum = boxSum(hard, d.w, d.h, rad), area = boxSum(new Float32Array(d.w * d.h).fill(1), d.w, d.h, rad);
+    for (let i = 0; i < hard.length; i++) tool.M[i] = sum[i] / area[i];
+    drawToolView();
+    setStatus("Sujeto marcado. Toca otra parte para sumarla, o «Listo».", "ok");
+  } catch (err) { setStatus("No se pudo marcar el sujeto: " + err.message, "err"); }
+});
+out.addEventListener("pointermove", (e) => {
+  if (tool.kind === "brush" && e.buttons) strokeTo(toolPoint(e));
+  else if (manual.on && e.buttons) showManual(toolPoint(e).x);
+});
+out.addEventListener("pointerup", () => { tool.last = null; });
+document.querySelectorAll("#seg-brush button").forEach((b) => b.addEventListener("click", () => {
+  tool.brush = b.dataset.brush;
+  document.querySelectorAll("#seg-brush button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+}));
+$("#pick-btn").addEventListener("click", () => enterTool("pick"));
+$("#brush-btn").addEventListener("click", () => enterTool("brush"));
+$("#tool-cancel").addEventListener("click", () => { exitTool(); setStatus("Recorte sin cambios."); });
+$("#tool-clear").addEventListener("click", () => { tool.M.fill(0); tool.points = []; drawToolView(); });
+$("#tool-done").addEventListener("click", async () => {
+  const d = S.depth, M = tool.M;
+  if (!d || S.busy) return;
+  let on = 0; for (let i = 0; i < M.length; i += 7) if (M[i] > 0.5) on++;
+  if (!on) { setStatus("No hay nada marcado. Toca o pinta el sujeto, o «Cancelar».", "err"); return; }
+  exitTool();
+  S.busy = true; paused = true;
+  try {
+    d.M = M; d.view = null; d.bgPix = null; d.pMed = d.pLow = undefined;
+    $("#use-person").disabled = false; $("#use-person").checked = true;
+    setStatus("Aplicando el recorte…"); await sleep(20);
+    d.D = finalDepth(d); d.focus = computeFocus(d);
+    if (d.pMed != null) {
+      try { await buildBackgroundLayer(d); $("#use-inpaint").disabled = false; }
+      catch (err) { console.warn(err); d.bgPix = null; $("#use-inpaint").disabled = true; }
+    }
+    swapFrames(buildDepthFrames()); align(); tick = 0; refresh();
+    setStatus(d.bgPix ? "Recorte aplicado y fondo rellenado de nuevo." : "Recorte aplicado.", "ok");
+  } catch (err) { setStatus("No se pudo aplicar el recorte: " + err.message, "err"); }
+  S.busy = false; paused = false; loop();
+});
+
+/* ---------------- Mover a mano: arrastrar el dedo o inclinar el celular ---------------- */
+const manual = { on: false, saved: null, t: 0.5, order: [] };
+function manualOrder() {
+  // Vistas ordenadas de izquierda a derecha.
+  const n = S.frames.length, idx = [...Array(n).keys()];
+  if (S.depth) idx.sort((a, b) => S.depth.cs[a][0] - S.depth.cs[b][0]);
+  return idx;
+}
+function showManual(t) {
+  if (!manual.on || !manual.order.length) return;
+  manual.t = Math.min(1, Math.max(0, t));
+  paintPreview(manual.order[Math.round(manual.t * (manual.order.length - 1))]);
+}
+function onTilt(e) {
+  if (e.gamma == null) return;
+  const portrait = !screen.orientation || screen.orientation.type.startsWith("portrait");
+  const v = portrait ? e.gamma : e.beta;
+  showManual((v + 20) / 40); // ±20° recorre todas las vistas
+}
+async function setManual(on) {
+  manual.on = on;
+  if (on) {
+    paused = true;
+    if (S.depth) {
+      manual.saved = S.depth.motion;
+      S.depth.motion = "manual";
+      const nv = glOk() ? (LOW_MEM ? 17 : 25) : 9; // vistas en línea: con la tarjeta gráfica, 25 (casi continuo)
+      S.depth.cs = Array.from({ length: nv }, (_, k) => [-1 + (2 * k) / (nv - 1), 0]);
+      S.busy = true; setStatus("Creando las vistas…"); await sleep(20);
+      swapFrames(buildDepthFrames()); align(); refresh(); S.busy = false;
+    }
+    manual.order = manualOrder();
+    window.addEventListener("deviceorientation", onTilt);
+    showManual(0.5);
+    setStatus("Arrastra el dedo sobre la foto o inclina el celular.", "ok");
+  } else {
+    window.removeEventListener("deviceorientation", onTilt);
+    if (S.depth && manual.saved) { const m = manual.saved; manual.saved = null; S.depth.motion = m; await setMotion(m); }
+    paused = false; loop();
+  }
+}
+$("#manual").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  // iPhone pide permiso para el giroscopio, y solo dentro del toque.
+  if (on && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {
+    try { await DeviceOrientationEvent.requestPermission(); } catch (err) { /* sin giroscopio: queda arrastrar */ }
+  }
+  await setManual(on);
+});
+
+/* ---------------- Galería (IndexedDB, solo en este teléfono) ---------------- */
+let dbConn = null;
+function idb() {
+  if (dbConn) return Promise.resolve(dbConn);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("paralaje", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("trabajos", { keyPath: "id" });
+    r.onsuccess = () => res((dbConn = r.result));
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbOp(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("trabajos", mode), st = tx.objectStore("trabajos"), req = fn(st);
+    tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+const toBlob = (c, type = "image/jpeg", q = 0.92) => new Promise((r) => c.toBlob(r, type, q));
+async function blobToCanvas(b) { const bmp = await createImageBitmap(b); const c = toCanvas(bmp, bmp.width, bmp.height); bmp.close && bmp.close(); return c; }
+const q16 = (f) => { const u = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, f[i])) * 65535); return u; };
+const dq16 = (u) => { const f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = u[i] / 65535; return f; };
+const q8 = (f) => { const u = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, f[i])) * 255); return u; };
+const dq8 = (u) => { const f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = u[i] / 255; return f; };
+function currentSettings() {
+  return {
+    look: S.look, grain: S.grain, border: S.border, format: S.format, speed: S.speed, pingpong: S.pingpong,
+    mode: S.mode === "depthmap" ? "wiggle" : S.mode, strength: Number($("#strength").value),
+    usePerson: $("#use-person").checked, useInpaint: $("#use-inpaint").checked, anchor: S.anchor,
+  };
+}
+function applySettings(s) {
+  S.look = s.look; S.grain = s.grain; S.border = s.border; S.format = s.format; S.pingpong = s.pingpong;
+  $("#look").value = s.look; $("#grain").value = String(s.grain); $("#grain-out").textContent = String(s.grain); $("#grain-row").hidden = !LOOKS[s.look];
+  document.querySelectorAll("#seg-border button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.border === s.border)));
+  document.querySelectorAll("#seg-format button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.format === s.format)));
+  $("#pingpong").checked = s.pingpong;
+  $("#strength").value = String(s.strength); $("#strength-out").textContent = String(s.strength).replace(".", ",") + " %";
+  $("#use-person").checked = s.usePerson; $("#use-inpaint").checked = s.useInpaint;
+  setMode(s.mode);
+}
+$("#save-gal").addEventListener("click", () => guarded(async () => {
+  setStatus("Guardando en la galería…"); await sleep(10);
+  const lay = layoutFor(360, false, S.border), tc = document.createElement("canvas"); tc.width = lay.W; tc.height = lay.H;
+  paint(tc.getContext("2d", { willReadFrequently: true }), 0, lay);
+  const item = { id: Date.now().toString(36), date: Date.now(), thumb: await toBlob(tc, "image/jpeg", 0.8), settings: { ...currentSettings(), speed: S.speed } };
+  const d = S.depth;
+  if (d) {
+    Object.assign(item, { kind: "depth", w: d.w, h: d.h, src: await toBlob(d.src), raw: q16(d.raw), M: d.M ? q8(d.M) : null,
+      motion: d.motion === "manual" ? manual.saved || "wiggle" : d.motion, focus: d.focus });
+    if (d.bgPix) {
+      const bc = document.createElement("canvas"); bc.width = d.w; bc.height = d.h;
+      bc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(d.bgPix), d.w, d.h), 0, 0);
+      Object.assign(item, { bg: await toBlob(bc, "image/jpeg", 0.9), bgD: q16(d.bgD), Afg: q8(d.Afg), front: d.front || null });
+    }
+  } else {
+    Object.assign(item, { kind: "multi", frames: await Promise.all(S.frames.map((f) => toBlob(f))), offsets: S.offsets });
+  }
+  try { await dbOp("readwrite", (st) => st.put(item)); setStatus("Guardado en la galería de este teléfono.", "ok"); }
+  catch (err) { setStatus("No se pudo guardar (¿falta espacio?): " + (err && err.message), "err"); }
+}));
+async function openFromGallery(id) {
+  if (S.busy) return;
+  S.busy = true;
+  try {
+    const it = await dbOp("readonly", (st) => st.get(id));
+    if (!it) throw new Error("ya no existe");
+    setStatus("Abriendo…"); showTab("edit"); await sleep(10);
+    if (manual.on) { $("#manual").checked = false; manual.on = false; window.removeEventListener("deviceorientation", onTilt); }
+    applySettings(it.settings); setSpeed(it.settings.speed);
+    if (it.kind === "depth") {
+      const src = await blobToCanvas(it.src);
+      const d = { src, raw: dq16(it.raw), M: it.M ? dq8(it.M) : null, w: src.width, h: src.height, motion: it.motion, cs: motionPath(it.motion), half: 0, view: null, D: null };
+      d.D = finalDepth(d);
+      d.focus = it.focus !== undefined ? it.focus : computeFocus(d);
+      if (it.bg && d.pMed != null) {
+        const bgc = await blobToCanvas(it.bg);
+        d.bgPix = bgc.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, d.w, d.h).data;
+        d.bgD = dq16(it.bgD); d.Afg = dq8(it.Afg); d.Dfg = computeDfg(d); d.front = it.front || null;
+      }
+      $("#use-person").disabled = !d.M; $("#use-inpaint").disabled = !d.bgPix;
+      S.depth = d; S.motion = it.motion;
+      setFrames(buildDepthFrames(), { depth: d, anchor: it.settings.anchor });
+    } else {
+      const frames = await Promise.all(it.frames.map(blobToCanvas));
+      setFrames(frames, { anchor: it.settings.anchor });
+      S.offsets = it.offsets; refresh();
+    }
+    setStatus("Abierto desde la galería.", "ok");
+  } catch (err) { setStatus("No se pudo abrir: " + err.message, "err"); }
+  S.busy = false;
+}
+async function renderGallery() {
+  const box = $("#gallery");
+  box.textContent = "";
+  let items = [];
+  try { items = await dbOp("readonly", (st) => st.getAll()); } catch (err) { setStatus("La galería no está disponible en este navegador.", "err"); }
+  items.sort((a, b) => b.date - a.date);
+  $("#gal-empty").hidden = items.length > 0;
+  for (const it of items) {
+    const card = document.createElement("div"); card.className = "card";
+    const img = document.createElement("img"); img.alt = "Foto 3D guardada"; img.src = URL.createObjectURL(it.thumb);
+    img.addEventListener("click", () => openFromGallery(it.id));
+    const meta = document.createElement("div"); meta.className = "meta";
+    const when = document.createElement("span");
+    when.textContent = new Date(it.date).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" }) + (it.kind === "depth" ? " · IA" : " · vistas");
+    const acts = document.createElement("div"); acts.className = "actions";
+    const open = document.createElement("button"); open.type = "button"; open.className = "btn"; open.textContent = "Abrir";
+    open.addEventListener("click", () => openFromGallery(it.id));
+    const del = document.createElement("button"); del.type = "button"; del.className = "btn"; del.textContent = "Borrar";
+    del.addEventListener("click", async () => {
+      if (!del.classList.contains("danger")) { del.classList.add("danger"); del.textContent = "¿Borrar?"; setTimeout(() => { del.classList.remove("danger"); del.textContent = "Borrar"; }, 4000); return; }
+      await dbOp("readwrite", (st) => st.delete(it.id)); renderGallery();
+    });
+    acts.append(open, del); meta.append(when, acts); card.append(img, meta); box.append(card);
+  }
+}
+
+/* ---------------- Paralaje real con video ---------------- */
+// Elige 6 cuadros repartidos en el recorrido, dejando fuera el arranque y la frenada.
+function pickFrames(list, n = 6) {
+  if (list.length <= n) return list;
+  const a = Math.floor(list.length * 0.1), b = Math.ceil(list.length * 0.9) - 1, out2 = [];
+  for (let k = 0; k < n; k++) out2.push(list[Math.round(a + ((b - a) * k) / (n - 1))]);
+  return out2;
+}
+/* ---- Estabilización: endereza el giro de la mano (rotación en el plano) entre vistas reales ----
+   Al deslizar el teléfono de lado, el paralaje mueve las cosas solo en horizontal. Si además la mano giró,
+   los puntos se mueven en vertical distinto según su posición x: dy ≈ c + θ·x. Se ajusta esa recta con
+   ~20 parches repartidos por la foto y se gira la vista en −θ. */
+function estimateRoll(f0, fi) {
+  const s = 320 / f0.width, W = Math.round(f0.width * s), H = Math.round(f0.height * s);
+  const a = grayRegion(f0, 0, 0, W, H, s), b = grayRegion(fi, 0, 0, Math.round(fi.width * s), Math.round(fi.height * s), s);
+  const r = 10, tw = 2 * r + 1, pts = [];
+  for (let gy = 1; gy <= 4; gy++) for (let gx = 1; gx <= 5; gx++) {
+    const cx = Math.round((gx / 6) * W), cy = Math.round((gy / 5) * H);
+    const tpl = new Float32Array(tw * tw); let m = 0, v = 0;
+    for (let y = 0; y < tw; y++) for (let x = 0; x < tw; x++) { const g = a.g[(cy - r + y) * a.w + (cx - r + x)]; tpl[y * tw + x] = g; m += g; }
+    m /= tpl.length; for (const g of tpl) v += (g - m) * (g - m);
+    if (Math.sqrt(v / tpl.length) < 8) continue; // parche sin textura: no sirve para medir
+    const mt = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, Math.round(W * 0.25), Math.round(H * 0.08));
+    pts.push({ x: cx - W / 2, dy: mt.dy });
+  }
+  if (pts.length < 6) return 0;
+  const fit = (P) => { let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const p of P) { sx += p.x; sy += p.dy; sxx += p.x * p.x; sxy += p.x * p.dy; }
+    const n = P.length, den = n * sxx - sx * sx; const t = den ? (n * sxy - sx * sy) / den : 0; return { t, c: (sy - t * sx) / n }; };
+  let f = fit(pts);
+  const res = pts.map((p) => Math.abs(p.dy - (f.c + f.t * p.x))), med = res.slice().sort((x, y) => x - y)[res.length >> 1];
+  const good = pts.filter((p, i) => res[i] <= Math.max(1.5, 2.5 * med)); // descarta parches mal emparejados
+  if (good.length >= 5) f = fit(good);
+  return Math.atan(f.t);
+}
+function stabilize(frames) {
+  if (frames.length < 2) return { frames, maxDeg: 0 };
+  const ang = frames.map((f, i) => (i ? estimateRoll(frames[0], f) : 0));
+  const maxA = Math.max(...ang.map(Math.abs));
+  if (maxA < 0.0025 || maxA > 0.2) return { frames, maxDeg: 0 }; // menos de 0,15°: no vale la pena; más de 11°: medición dudosa
+  const out2 = frames.map((f, i) => {
+    if (!ang[i]) return f;
+    const c = document.createElement("canvas"); c.width = f.width; c.height = f.height;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    // Zoom mínimo para que las esquinas giradas no queden vacías (igual en todas las vistas giradas).
+    const z = Math.cos(maxA) + Math.sin(maxA) * Math.max(f.width / f.height, f.height / f.width);
+    g.translate(f.width / 2, f.height / 2); g.rotate(-ang[i]); g.scale(z, z); g.drawImage(f, -f.width / 2, -f.height / 2);
+    releaseCanvas(f);
+    return c;
+  });
+  return { frames: out2, maxDeg: (maxA * 180) / Math.PI };
+}
+function setRealFrames(frames, okMsg) {
+  const st = stabilize(frames);
+  setFrames(st.frames);
+  const rot = st.maxDeg ? ` Giro de la mano corregido (${st.maxDeg.toFixed(1).replace(".", ",")}°).` : "";
+  if (parallaxLevel() < 3) {
+    $("#to-ai").hidden = false;
+    setStatus("Casi no hubo movimiento entre vistas: el teléfono no se desplazó de lado. Muévelo unos centímetros entre tomas, o deja que la IA cree el movimiento." + rot, "err");
+  } else setStatus(okMsg + rot, "ok");
+  $("#smooth-ai").hidden = S.frames.length < 3;
+}
+function useVideoFrames(frames) {
+  showTab("edit");
+  setRealFrames(frames, "Listo: 6 cuadros reales del recorrido. Toca el sujeto para dejarlo quieto.");
+}
+async function recordSlide() {
+  if (!video.videoWidth || S.busy) return;
+  S.busy = true; $("#shutter").disabled = true;
+  const list = [], t0 = performance.now();
+  $("#hud-hint").textContent = "¡Desliza a la derecha →!";
+  await sleep(150);
+  while (performance.now() - t0 < 1300) {
+    const c = toCanvas(video, video.videoWidth, video.videoHeight, 900);
+    if (S.facing === "user") { const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const g = m.getContext("2d", { willReadFrequently: true }); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); list.push(m); } else list.push(c);
+    await sleep(60);
+  }
+  $("#shutter").disabled = false; S.busy = false;
+  updateCapUI();
+  const picked = pickFrames(list);
+  for (const c of list) if (!picked.includes(c)) releaseCanvas(c);
+  useVideoFrames(picked);
+}
+async function framesFromVideo(file) {
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
+  try {
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("No se pudo leer el video")); });
+    const dur = Math.min(v.duration || 0, 3);
+    if (!dur) throw new Error("El video no tiene duración");
+    const list = [];
+    for (let k = 0; k < 6; k++) {
+      v.currentTime = dur * (0.1 + (0.8 * k) / 5);
+      await new Promise((r) => { v.onseeked = r; });
+      list.push(toCanvas(v, v.videoWidth, v.videoHeight, 1080));
+    }
+    return list;
+  } finally { URL.revokeObjectURL(v.src); }
+}
+$("#file-video").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { setStatus("Leyendo el video…"); useVideoFrames(await framesFromVideo(f)); }
+  catch (err) { setStatus(err.message, "err"); }
+});
+
+/* ---------------- Calidad de la IA ---------------- */
+function updateQualityUI() {
+  document.querySelectorAll(".seg-quality button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.q === "hq") === S.hq)));
+}
+document.querySelectorAll(".seg-quality button").forEach((b) => b.addEventListener("click", () => {
+  S.hq = b.dataset.q === "hq";
+  try { localStorage.setItem("paralaje-calidad", S.hq ? "alta" : "rapida"); } catch (e) { /* sin almacenamiento: vale para esta visita */ }
+  updateQualityUI();
+  setStatus(S.hq ? "Calidad alta: se usa en la próxima foto, o toca «Rehacer con esta calidad»." : "Calidad rápida.", "ok");
+}));
+$("#redo-ai").addEventListener("click", () => { if (S.depth) makeDepth3D(S.depth.src); });
+
+/* ---------------- Video + IA: vistas intermedias entre cuadros reales ----------------
+   Para cada par de vistas reales vecinas, se calcula la profundidad de cada una y se busca cuánto hay
+   que desplazar sus píxeles (según su profundidad) para parecerse a la siguiente. Con eso se crean
+   2 vistas intermedias, cada una a partir de la vista real más cercana: el fondo sigue siendo real. */
+function grayAt(c, W, H) {
+  const t = document.createElement("canvas"); t.width = W; t.height = H;
+  const g = t.getContext("2d", { willReadFrequently: true }); g.drawImage(c, 0, 0, W, H);
+  const p = g.getImageData(0, 0, W, H).data, o = new Float32Array(W * H);
+  for (let i = 0; i < o.length; i++) o[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+  return o;
+}
+// k (px de la vista completa por unidad de profundidad) que mejor lleva la vista a hacia la b.
+// zA: profundidad de la vista a en el punto quieto. Las dos vistas están alineadas en ese punto, así que lo que
+// se compara es el movimiento relativo a él: k·(D − zA).
+function fitShift(fa, Da, fb, offA, offB, zA) {
+  const W = 160, H = Math.round((160 * fa.height) / fa.width), s = W / fa.width;
+  const A = grayAt(fa, W, H), Bc = document.createElement("canvas"); Bc.width = fa.width; Bc.height = fa.height;
+  // b llevada a las coordenadas de a (mismo punto quieto).
+  Bc.getContext("2d").drawImage(fb, offA.x - offB.x, offA.y - offB.y);
+  const B = grayAt(Bc, W, H), Ds = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) Ds[y * W + x] = Da[Math.min(fa.height - 1, Math.round(y / s)) * fa.width + Math.min(fa.width - 1, Math.round(x / s))] - zA;
+  const cost = (k) => {
+    const ks = k * s; let sum = 0, n = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const xt = Math.round(x + ks * Ds[y * W + x]); if (xt < 0 || xt >= W) continue;
+      sum += Math.abs(A[y * W + x] - B[y * W + xt]); n++;
+    }
+    return n ? sum / n : Infinity;
+  };
+  let best = 0, bc = Infinity;
+  const lim = fa.width * 0.15;
+  for (let k = -lim; k <= lim; k += lim / 20) { const c = cost(k); if (c < bc) { bc = c; best = k; } }
+  for (let k = best - lim / 20; k <= best + lim / 20; k += lim / 100) { const c = cost(k); if (c < bc) { bc = c; best = k; } }
+  return best;
+}
+$("#smooth-ai").addEventListener("click", () => guarded(async () => {
+  const F = S.frames.slice(), O = S.offsets.map((o) => ({ ...o })), anchor = S.anchor, n = F.length;
+  const D = [];
+  for (let i = 0; i < n; i++) { setStatus(`Calculando la profundidad de la vista ${i + 1} de ${n}…`); D.push(await estimateDepth(F[i])); }
+  setStatus("Creando las vistas intermedias…"); await sleep(20);
+  const outF = [];
+  // Profundidad de cada vista en el punto quieto (el punto quieto está en coordenadas de la vista 1; en la vista i, desplazado por su offset).
+  const zAt = (i) => {
+    const x = Math.min(F[i].width - 1, Math.max(0, Math.round(anchor.x + O[i].x))), y = Math.min(F[i].height - 1, Math.max(0, Math.round(anchor.y + O[i].y)));
+    return D[i][y * F[i].width + x];
+  };
+  for (let i = 0; i < n - 1; i++) {
+    const kf = fitShift(F[i], D[i], F[i + 1], O[i], O[i + 1], zAt(i));
+    const kb = fitShift(F[i + 1], D[i + 1], F[i], O[i + 1], O[i], zAt(i + 1));
+    const sdA = F[i].getContext("2d", { willReadFrequently: true }).getImageData(0, 0, F[i].width, F[i].height).data;
+    const sdB = F[i + 1].getContext("2d", { willReadFrequently: true }).getImageData(0, 0, F[i + 1].width, F[i + 1].height).data;
+    outF.push(F[i]);
+    outF.push(warpView(sdA, D[i], F[i].width, F[i].height, kf / 3, 0));               // 1/3 del camino, desde la vista i
+    outF.push(warpView(sdB, D[i + 1], F[i + 1].width, F[i + 1].height, kb / 3, 0));   // 2/3 del camino, desde la vista i+1
+  }
+  outF.push(F[n - 1]);
+  setFrames(outF, { anchor });
+  setSpeed(60);
+  setStatus(`Listo: ${n} vistas reales + ${outF.length - n} intermedias. El movimiento es más suave y el fondo sigue siendo real.`, "ok");
+}));
+
+/* ---------------- Errores a la vista ---------------- */
+// Cualquier error inesperado se muestra abajo, en vez de dejar la pantalla pegada o en negro sin explicación.
+window.addEventListener("error", (e) => setStatus("Algo falló: " + (e.message || "error desconocido") + ". Si la vista quedó en negro, recarga la página.", "err"));
+window.addEventListener("unhandledrejection", (e) => setStatus("Algo falló: " + ((e.reason && e.reason.message) || e.reason || "error desconocido") + ".", "err"));
+
+/* ---------------- Instalar como app ---------------- */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#install").hidden = false; });
+window.addEventListener("appinstalled", () => { installEvt = null; $("#install").hidden = true; setStatus("Paralaje quedó instalada en tu teléfono.", "ok"); });
+$("#install").addEventListener("click", async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) { /* nada */ }
+  installEvt = null; $("#install").hidden = true;
+});
+
+document.body.classList.add("no-photo");
+$("#empty-cap").addEventListener("click", () => showTab("cap"));
+showTab("cap");
+updateCapUI();
+updateFlipUI();
+updateQualityUI();
+$("#motion-dolly").hidden = !glOk(); // el dolly solo existe con la tarjeta gráfica
+})();
+</script>

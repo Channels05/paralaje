@@ -1,0 +1,12 @@
+# Página armada por build.ps1 (se vuelve a generar)
+dist/
+
+# Caché local de Wrangler (Cloudflare)
+.wrangler/
+
+# Varios
+node_modules/
+__pycache__/
+*.log
+.DS_Store
+Thumbs.db

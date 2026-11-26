@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "paralaje", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8737", "--directory", "dist"], "port": 8737 }
+  ]
+}

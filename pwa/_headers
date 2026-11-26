@@ -1,0 +1,8 @@
+# Cloudflare Pages: aislamiento entre orígenes para que la IA (WASM) pueda usar varios núcleos del procesador.
+# "credentialless" deja cargar librerías y fuentes de otros sitios sin que tengan que declararlo.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+
+/sw.js
+  Cache-Control: no-cache
