@@ -2383,8 +2383,8 @@ function updateCapUI() {
   $("#hud-hint").textContent = vid ? "Toca y desliza →" : single ? "Una foto: la IA crea el 3D" : k === 0 ? "Encuadra y dispara" : `Muévete ${step} a la derecha →`;
   $("#cap-hint-1").hidden = !single;
   $("#quality-row-cap").hidden = !single;
-  $("#claude-row").hidden = !single || !!window.claude; // en claude.ai no hay servidor para consultar a Claude
-  $("#claude-key-row").hidden = !single || !!window.claude || !$("#use-claude").checked;
+  $("#claude-row").hidden = !!window.claude; // en claude.ai no hay servidor para consultar a Claude
+  $("#claude-key-row").hidden = !!window.claude || !$("#use-claude").checked;
   $("#cap-hint-v").hidden = !vid;
   $("#cap-hint-n").hidden = single || vid;
   const ghost = $("#ghost");
@@ -2508,15 +2508,16 @@ function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; l
 function capture(e) { try { out.setPointerCapture(e.pointerId); } catch (err) { /* sin captura */ } }
 const tool = { kind: null, M: null, base: null, k: 1, points: [], embSrc: null, embedding: null, brush: "add", last: null, raf: 0 };
 function drawToolView() {
+  if (!tool.img) return; // la herramienta ya se cerró (quedaba un cuadro pendiente)
   const d = S.depth, W = out.width, H = out.height;
-  octx.drawImage(tool.base, 0, 0, W, H);
-  const ov = octx.getImageData(0, 0, W, H), p = ov.data, M = tool.M, k = tool.k;
+  const ov = tool.img, p = ov.data, b = tool.base, M = tool.M, k = tool.k;
   for (let y = 0; y < H; y++) {
     const row = Math.min(d.h - 1, Math.round(y / k)) * d.w;
     for (let x = 0; x < W; x++) {
       const m = M[row + Math.min(d.w - 1, Math.round(x / k))], j = (y * W + x) * 4;
-      if (m > 0.02) { const a = 0.5 * m; p[j] = p[j] * (1 - a) + 39 * a; p[j + 1] = p[j + 1] * (1 - a) + 211 * a; p[j + 2] = p[j + 2] * (1 - a) + 223 * a; }
-      else { p[j] *= 0.55; p[j + 1] *= 0.55; p[j + 2] *= 0.55; } // fuera del sujeto, más oscuro
+      if (m > 0.02) { const a = 0.5 * m; p[j] = b[j] * (1 - a) + 39 * a; p[j + 1] = b[j + 1] * (1 - a) + 211 * a; p[j + 2] = b[j + 2] * (1 - a) + 223 * a; }
+      else { p[j] = b[j] * 0.55; p[j + 1] = b[j + 1] * 0.55; p[j + 2] = b[j + 2] * 0.55; } // fuera del sujeto, más oscuro
+      p[j + 3] = 255;
     }
   }
   octx.putImageData(ov, 0, 0);
@@ -2527,13 +2528,24 @@ function scheduleToolDraw() { if (!tool.raf) tool.raf = requestAnimationFrame(()
 async function enterTool(kind) {
   const d = S.depth;
   if (!d || S.busy) return;
-  if (manual.on) { $("#manual").checked = false; await setManual(false); }
+  tool.dropped = false;
+  if (manual.on) { // salir de «mover a mano» sin volver a crear las vistas: se crean al terminar el recorte
+    $("#manual").checked = false; manual.on = false; window.removeEventListener("deviceorientation", onTilt);
+    if (manual.saved) { d.motion = manual.saved; d.cs = motionPath(manual.saved); manual.saved = null; tool.dropped = true; }
+  }
   tool.kind = kind; tool.points = []; tool.last = null;
+  // Mientras se recorta solo se ve la foto. En el teléfono se sueltan las vistas y la vista previa para no pasarse de
+  // memoria (Safari recarga la página si se pasa); se vuelven a crear al salir.
+  paused = true; invalidatePreview();
+  if (LOW_MEM || tool.dropped) { swapFrames([d.src]); tool.dropped = true; }
   tool.M = d.M ? Float32Array.from(d.M) : new Float32Array(d.w * d.h);
   tool.k = Math.min(1, 720 / Math.max(d.w, d.h));
-  releaseCanvas(tool.base);
-  tool.base = toCanvas(d.src, d.w, d.h, 720);
   out.width = Math.round(d.w * tool.k); out.height = Math.round(d.h * tool.k);
+  const base = toCanvas(d.src, d.w, d.h, 720);
+  octx.drawImage(base, 0, 0, out.width, out.height);
+  releaseCanvas(base);
+  tool.base = octx.getImageData(0, 0, out.width, out.height).data; // la foto, leída una sola vez
+  tool.img = octx.createImageData(out.width, out.height);          // se reutiliza en cada trazo
   $("#mark").hidden = true;
   document.body.classList.add("tool-on");
   $("#edit-hint").hidden = true;
@@ -2550,9 +2562,11 @@ async function enterTool(kind) {
   } else if (kind === "pick") setStatus("Toca el sujeto.", "ok");
   else setStatus("");
 }
-function exitTool() {
-  tool.kind = null; tool.points = [];
-  releaseCanvas(tool.base); tool.base = null;
+function exitTool(rebuild = true) {
+  tool.kind = null; tool.points = []; tool.base = null; tool.img = null;
+  if (tool.raf) { cancelAnimationFrame(tool.raf); tool.raf = 0; }
+  if (tool.dropped && rebuild && S.depth) { swapFrames(buildDepthFrames()); align(); tick = 0; refresh(); }
+  tool.dropped = false;
   document.body.classList.remove("tool-on");
   $("#tool-bar").hidden = true;
   $("#edit-hint").hidden = S.frames.length < 2;
@@ -2628,8 +2642,9 @@ $("#tool-done").addEventListener("click", async () => {
   if (!d || S.busy) return;
   let on = 0; for (let i = 0; i < M.length; i += 7) if (M[i] > 0.5) on++;
   if (!on) { setStatus("No hay nada marcado. Toca o pinta el sujeto, o «Cancelar».", "err"); return; }
-  exitTool();
+  exitTool(false);
   S.busy = true; paused = true;
+  swapFrames([d.src]); invalidatePreview(); // las vistas viejas no sirven: soltarlas antes del relleno con IA
   try {
     d.M = M; d.view = null; d.bgPix = null; d.pMed = d.pLow = undefined;
     $("#use-person").disabled = false; $("#use-person").checked = true;
