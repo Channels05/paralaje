@@ -206,6 +206,7 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
       <button id="tab-cap" type="button" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Capturar</span></button>
       <button id="tab-edit" type="button" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Editar</span></button>
       <button id="tab-gal" type="button" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Galería</span></button>
+      <button id="tab-set" type="button" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="7"/></svg><span>Ajustes</span></button>
     </nav>
   </header>
 
@@ -241,35 +242,7 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
       </div>
 
       <p class="hint" id="cap-hint-1"><b>1 foto:</b> dispara una vez y la IA calcula qué está cerca y qué está lejos para crear el movimiento 3D. Funciona mejor con el sujeto a 1–3 m y el fondo bien atrás.</p>
-      <div class="row" id="quality-row-cap">
-        <span class="label">Calidad IA</span>
-        <div class="seg seg-quality" role="group" aria-label="Calidad de la IA">
-          <button type="button" data-q="fast" aria-pressed="true">Rápida</button>
-          <button type="button" data-q="hq" aria-pressed="false">Alta</button>
-        </div>
-        <span class="hint">Alta da más detalle, pero la primera vez descarga ~100 MB más (y ~115 MB extra si el teléfono tiene WebGPU, para recortar mejor el pelo).</span>
-      </div>
-      <div class="row" id="cloud-fill-row">
-        <span class="label">Relleno</span>
-        <label class="toggle" for="cloud-fill"><input type="checkbox" id="cloud-fill"> Rellenar el fondo en la nube (mejor; sube la foto a Cloudflare)</label>
-      </div>
-      <div class="row" id="claude-row">
-        <span class="label">Claude</span>
-        <label class="toggle" for="use-claude"><input type="checkbox" id="use-claude"> Decidir los ajustes con Claude</label>
-      </div>
-      <div class="row" id="claude-review-row" hidden>
-        <span class="label">Revisión</span>
-        <label class="toggle" for="claude-review"><input type="checkbox" id="claude-review" checked> Claude revisa el resultado (1 consulta más)</label>
-      </div>
-      <div class="row" id="claude-key-row" hidden>
-        <span class="label">Contraseña</span>
-        <input type="password" id="claude-key" class="select" autocomplete="off" placeholder="La que pusiste en Cloudflare" aria-label="Contraseña de Paralaje para Claude">
-        <button class="btn" id="claude-key-save" type="button">Guardar</button>
-      </div>
-      <div class="row" id="auto-smooth-row" hidden>
-        <span class="label">Fluidez</span>
-        <label class="toggle" for="auto-smooth"><input type="checkbox" id="auto-smooth" checked> Suavizar con IA al terminar</label>
-      </div>
+      <p class="hint" id="cap-hint-set">Calidad de la IA, Claude y relleno en la nube: en la pestaña <b>Ajustes</b>.</p>
       <p class="hint" id="cap-hint-v" hidden><b>Video, el 3D más real:</b> toca el disparador y desliza el teléfono unos 10 cm hacia la derecha durante un segundo, sin girarlo. La app elige 6 cuadros del recorrido: nada lo inventa la IA.</p>
       <p class="hint" id="cap-hint-n" hidden><b>Varias fotos, como una cámara 3D real:</b> el teléfono tiene un solo lente, así que tú haces de lentes. Toma la <b>vista 1</b>, desplaza el teléfono <b>unos 3 cm a la derecha</b> sin girarlo y vuelve a disparar. Si no te mueves, las fotos salen iguales y no hay efecto. La foto anterior queda de sombra para mantener la altura.</p>
 
@@ -487,13 +460,60 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
       <p class="hint">Tus fotos 3D guardadas en este teléfono. Al abrir una vuelves a editarla (película, borde, movimiento) sin repetir la IA.</p>
       <div class="gallery" id="gallery"></div>
       <p class="hint" id="gal-empty" hidden>Todavía no guardas nada. En Editar, toca <b>Guardar en galería</b>.</p>
+    </div>
+  </section>
+
+  <!-- ===== Ajustes ===== -->
+  <section id="view-set" hidden>
+    <div class="app" style="padding:0; gap:14px">
+      <p class="hint"><b>IA en el teléfono</b></p>
       <div class="panel">
+        <div class="row" id="quality-row-cap">
+          <span class="label">Calidad IA</span>
+          <div class="seg seg-quality" role="group" aria-label="Calidad de la IA">
+            <button type="button" data-q="fast" aria-pressed="true">Rápida</button>
+            <button type="button" data-q="hq" aria-pressed="false">Alta</button>
+          </div>
+          <span class="hint">Alta da más detalle, pero la primera vez descarga ~100 MB más (y ~115 MB extra si el teléfono tiene WebGPU, para recortar mejor el pelo).</span>
+        </div>
+        <div class="row" id="auto-smooth-row">
+          <span class="label">Video</span>
+          <label class="toggle" for="auto-smooth"><input type="checkbox" id="auto-smooth" checked> Suavizar el video con IA al terminar</label>
+        </div>
+      </div>
+      <p class="hint"><b>En la nube (opcional)</b> — usan la contraseña de Paralaje. Con estas opciones la foto sale del teléfono.</p>
+      <div class="panel">
+        <div class="row" id="claude-row">
+          <span class="label">Claude</span>
+          <label class="toggle" for="use-claude"><input type="checkbox" id="use-claude"> Decidir los ajustes con Claude</label>
+        </div>
+        <div class="row" id="claude-review-row" hidden>
+          <span class="label">Revisión</span>
+          <label class="toggle" for="claude-review"><input type="checkbox" id="claude-review" checked> Claude revisa el resultado (1 consulta más)</label>
+        </div>
+        <div class="row" id="cloud-fill-row">
+          <span class="label">Relleno</span>
+          <label class="toggle" for="cloud-fill"><input type="checkbox" id="cloud-fill"> Rellenar el fondo en la nube (mejor; sube la foto a Cloudflare)</label>
+        </div>
+        <div class="row" id="claude-key-row" hidden>
+          <span class="label">Contraseña</span>
+          <input type="password" id="claude-key" class="select" autocomplete="off" placeholder="La que pusiste en Cloudflare" aria-label="Contraseña de Paralaje para Claude">
+          <button class="btn" id="claude-key-save" type="button">Guardar</button>
+        </div>
+        <div class="row" id="usage-row">
+          <span class="label">Uso de hoy</span>
+          <span class="hint" id="usage">—</span>
+        </div>
+      </div>
+      <p class="hint"><b>Ayuda</b></p>
+      <div class="panel" id="help-panel">
         <div class="row">
           <span class="label">¿Algo falló?</span>
           <button class="btn" id="report-btn" type="button">Informar un problema</button>
         </div>
         <p class="hint">Copia un resumen técnico (teléfono, modo y últimos avisos y errores; sin fotos ni contraseñas) para pegarlo en el chat o mandarlo.</p>
       </div>
+      <p class="hint" id="app-version"></p>
     </div>
   </section>
 </div>
@@ -683,14 +703,27 @@ function setStatus(text, kind) {
   if (text) logEvent(kind === "err" ? "aviso (error)" : "aviso", text);
 }
 /* ---- Registro para «Informar un problema»: últimos avisos y errores, sin fotos ni contraseñas ---- */
-const APP_VERSION = "paralaje-v13";
-const LOG = [];
+const APP_VERSION = "paralaje-v14";
+// El registro se guarda en el teléfono: si Safari recarga la app (por ejemplo, por falta de memoria), el informe
+// todavía muestra lo que pasó antes. «paralaje-viva» queda en 1 mientras la app está en pantalla; si al abrir sigue
+// en 1, la vez anterior se cerró de golpe (no pasó a segundo plano antes).
+const LOG = (() => { try { return JSON.parse(localStorage.getItem("paralaje-registro") || "[]").slice(-30); } catch (e) { return []; } })();
+let logTimer = 0;
+function saveLog() { clearTimeout(logTimer); logTimer = 0; try { localStorage.setItem("paralaje-registro", JSON.stringify(LOG)); } catch (e) { /* sin almacenamiento */ } }
 function logEvent(kind, text) {
   const t = String(text).slice(0, 300), last = LOG[LOG.length - 1];
   if (last && last.slice(9, 9 + kind.length + 22) === (kind + ": " + t).slice(0, kind.length + 22)) LOG.pop(); // progreso repetido: solo el último
   LOG.push(new Date().toTimeString().slice(0, 8) + " " + kind + ": " + t);
   if (LOG.length > 40) LOG.shift();
+  if (!logTimer) logTimer = setTimeout(saveLog, 400);
 }
+try {
+  const crashed = localStorage.getItem("paralaje-viva") === "1";
+  if (LOG.length) LOG.push(new Date().toTimeString().slice(0, 8) + " ---: " + (crashed ? "la app se cerró de golpe la vez anterior (posible falta de memoria) y se volvió a abrir" : "se volvió a abrir la app"));
+  localStorage.setItem("paralaje-viva", document.hidden ? "0" : "1");
+} catch (e) { /* sin almacenamiento */ }
+document.addEventListener("visibilitychange", () => { try { localStorage.setItem("paralaje-viva", document.hidden ? "0" : "1"); } catch (e) { /* sin almacenamiento */ } if (document.hidden) saveLog(); });
+addEventListener("pagehide", () => { try { localStorage.setItem("paralaje-viva", "0"); } catch (e) { /* sin almacenamiento */ } saveLog(); });
 addEventListener("error", (e) => logEvent("error", (e.message || "error") + (e.lineno ? " (línea " + e.lineno + ")" : "")));
 addEventListener("unhandledrejection", (e) => logEvent("error", (e.reason && e.reason.message) || e.reason));
 for (const k of ["warn", "error"]) { const f = console[k].bind(console); console[k] = (...a) => { logEvent(k === "warn" ? "advertencia" : "error", a.map((x) => (x && x.message) || x).join(" ")); f(...a); }; }
@@ -1490,6 +1523,16 @@ async function buildWebp() {
   return { blob: new Blob([hdr, ...parts], { type: "image/webp" }), name: `paralaje-${stamp()}.webp` };
 }
 $("#exp-webp").addEventListener("click", () => guarded(async () => { const r = await buildWebp(); await saveBlob(r.blob, r.name); }));
+// Cronómetro: marca cuánto tarda cada paso y lo deja en el registro, para saber qué acelerar en el teléfono.
+function stopwatch(what) {
+  const t0 = performance.now(), parts = [];
+  let last = t0;
+  const fmtS = (ms) => (ms / 1000).toFixed(1).replace(".", ",") + " s";
+  return {
+    lap(name) { const now = performance.now(); parts.push(`${name} ${fmtS(now - last)}`); last = now; },
+    done() { logEvent("tiempos", `${what}: ${parts.join(" · ")}${parts.length ? " · " : ""}total ${fmtS(performance.now() - t0)}`); },
+  };
+}
 // Si la app está ocupada, lo dice en vez de ignorar el toque en silencio.
 function busyNotice() {
   const el = $("#status"), t = el.textContent.replace(/^Espera, todavía estoy terminando lo anterior\. ?/, "");
@@ -2259,6 +2302,7 @@ async function makeDepth3D(input, opts = {}) {
   showTab("edit");
   const src = toCanvas(input, input.width, input.height, DEPTH_SIDE);
   const ip = opts.iphone; // profundidad medida por el iPhone (HEIC en modo Retrato), si la trae
+  const sw = stopwatch(`1 foto ${src.width}×${src.height}` + (ip ? " (iPhone)" : "") + (S.hq ? ", calidad alta" : ""));
   try {
     setFrames([src]);
     let raw;
@@ -2271,13 +2315,16 @@ async function makeDepth3D(input, opts = {}) {
       raw = await estimateDepth(src);
     }
     let M0 = null;
+    sw.lap("profundidad");
     try { M0 = await estimatePerson(src); } catch (err) { console.warn("Recorte de persona no disponible", err); }
+    sw.lap("recorte");
     let M = M0;
     S.personCheck = null;
     if (M) { S.personCheck = looksLikePerson(M, raw, src.width, src.height); if (!S.personCheck.ok) M = null; }
     // Decisiones con Claude (si está activado): mira la foto y corrige lo que las reglas automáticas no ven.
     S.claudeNote = ""; S.cloudNote = "";
     const dec = await askClaude(src, raw, M0, ip);
+    if (dec !== null || S.claudeNote) sw.lap("Claude");
     if (dec) {
       if (dec.recorte_persona_valido && M0 && !M) M = M0;  // Claude ve una persona que la regla automática descartó
       if (!dec.recorte_persona_valido && M) M = null;      // o descarta una silueta inventada
@@ -2302,7 +2349,7 @@ async function makeDepth3D(input, opts = {}) {
     }
     let filled = false;
     if (M && depth.pMed != null) {
-      try { await buildBackgroundLayer(depth); filled = true; }
+      try { await buildBackgroundLayer(depth); filled = true; sw.lap(cloudFillOn() ? "relleno (nube o teléfono)" : "relleno"); }
       catch (err) { console.warn("Relleno de fondo no disponible", err); depth.bgPix = null; }
     }
     S.depth = depth;
@@ -2326,7 +2373,7 @@ async function makeDepth3D(input, opts = {}) {
     }
     if (dec) { ax = Math.min(W - 1, Math.max(0, dec.sujeto.x * W)); ay = Math.min(H - 1, Math.max(0, dec.sujeto.y * H)); } // punto quieto de Claude
     S.anchor = { x: ax, y: ay }; // antes de crear las vistas: el dolly se centra en este punto
-    const frames = buildDepthFrames();
+    const frames = buildDepthFrames(); sw.lap("vistas");
     setFrames(frames, { depth, anchor: { x: ax, y: ay } });
     $("#use-person").disabled = !M;
     $("#use-inpaint").disabled = !filled;
@@ -2342,7 +2389,8 @@ async function makeDepth3D(input, opts = {}) {
     if (S.claudeNote) $("#status").textContent += " " + S.claudeNote;
     if (S.cloudNote) $("#status").textContent += " " + S.cloudNote;
     if (!ip && depthRange(depth) < 0.15) { const t = "Consejo: el fondo está muy cerca; aléjate de la pared (o acerca el teléfono al sujeto) para que el 3D se note más."; $("#status").textContent += " " + t; logEvent("consejo", t); }
-    if (dec) await reviewWithClaude(dec);
+    if (dec) { await reviewWithClaude(dec); sw.lap("revisión de Claude"); }
+    sw.done();
   } catch (err) {
     console.error(err);
     const where = /claude\.ai|claudeusercontent/.test(location.hostname) || window.claude ? " Esta versión no puede descargar la IA: abre https://paralaje.pages.dev." : " Revisa la conexión a internet e intenta de nuevo.";
@@ -2750,13 +2798,11 @@ function updateCapUI() {
   const step = n === 3 ? "3 cm" : "2 cm";
   $("#hud-hint").textContent = vid ? "Toca y desliza →" : single ? "Una foto: la IA crea el 3D" : k === 0 ? "Encuadra y dispara" : `Muévete ${step} a la derecha →`;
   $("#cap-hint-1").hidden = !single;
-  $("#quality-row-cap").hidden = !single;
   $("#claude-row").hidden = !!window.claude; // en claude.ai no hay servidor para consultar a Claude
   $("#cloud-fill-row").hidden = !!window.claude;
   $("#claude-key-row").hidden = !!window.claude || !($("#use-claude").checked || $("#cloud-fill").checked);
   $("#claude-review-row").hidden = !!window.claude || !$("#use-claude").checked;
   $("#cap-hint-v").hidden = !vid;
-  $("#auto-smooth-row").hidden = !vid;
   $("#cap-hint-n").hidden = single || vid;
   const ghost = $("#ghost");
   if (k > 0 && camOk) { ghost.src = S.captures[k - 1].thumb; ghost.hidden = false; } else ghost.hidden = true;
@@ -2858,16 +2904,18 @@ document.querySelectorAll("#seg-n button").forEach((b) => b.addEventListener("cl
 /* ---------------- Pestañas ---------------- */
 function showTab(name) {
   if (tool.kind && name !== "edit") exitTool();
-  for (const [t, v] of [["cap", "#view-cap"], ["edit", "#view-edit"], ["gal", "#view-gal"]]) {
+  for (const [t, v] of [["cap", "#view-cap"], ["edit", "#view-edit"], ["gal", "#view-gal"], ["set", "#view-set"]]) {
     $(v).hidden = t !== name;
     $("#tab-" + t).setAttribute("aria-selected", String(t === name));
   }
   if (name === "cap") { updateCapUI(); startCam(); } else stopCam();
   if (name === "gal") renderGallery();
+  if (name === "set") showUsage();
 }
 $("#tab-cap").addEventListener("click", () => showTab("cap"));
 $("#tab-edit").addEventListener("click", () => showTab("edit"));
 $("#tab-gal").addEventListener("click", () => showTab("gal"));
+$("#tab-set").addEventListener("click", () => showTab("set"));
 $("#go-cap").addEventListener("click", () => showTab("cap"));
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopCam(); else if (!$("#view-cap").hidden) startCam(); });
 
@@ -3369,9 +3417,12 @@ async function recordSlide() {
     stopCam(); startCam().then(() => { $("#hud-hint").textContent = msg; });
     return;
   }
+  const swv = stopwatch(`video ${list.length} cuadros`);
   const idx = chooseFrames(list), picked = idx ? idx.map((i) => list[i]) : pickFrames(list);
+  swv.lap("elegir cuadros");
   for (const c of list) if (!picked.includes(c)) releaseCanvas(c);
   useVideoFrames(picked, tips);
+  swv.lap("alinear"); swv.done();
 }
 // ¿Dos cuadros exactamente iguales? Una cámara viva siempre cambia un poco (ruido del sensor, la mano).
 function frozen(a, b) {
@@ -3470,13 +3521,33 @@ function smoothInBackground(tail) {
   const job = (smoothJob = { cancel: false, tail });
   smoothWithAI(job).catch((err) => logEvent("error", "suavizado: " + ((err && err.message) || err))).finally(() => { if (smoothJob === job) smoothJob = null; });
 }
+// Profundidad a media resolución (máx. 540 px) agrandada al tamaño de la vista: para las vistas intermedias basta, y
+// tarda la mitad (medido: 2,4 s en vez de 5,3 s por vista de 810×1080 en el computador).
+async function depthHalf(src, quiet) {
+  const w = src.width, h = src.height, k = Math.min(1, 540 / Math.max(w, h));
+  if (k >= 1) return estimateDepth(src, quiet);
+  const sw = Math.round(w * k), sh = Math.round(h * k), c = document.createElement("canvas"); c.width = sw; c.height = sh;
+  c.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, sw, sh);
+  const d = await estimateDepth(c, quiet); releaseCanvas(c);
+  const D = new Float32Array(w * h), fx = (sw - 1) / Math.max(1, w - 1), fy = (sh - 1) / Math.max(1, h - 1);
+  for (let y = 0; y < h; y++) {
+    const yy = y * fy, y0 = Math.floor(yy), y1 = Math.min(sh - 1, y0 + 1), ty = yy - y0;
+    for (let x = 0; x < w; x++) {
+      const xx = x * fx, x0 = Math.floor(xx), x1 = Math.min(sw - 1, x0 + 1), tx = xx - x0;
+      const a = d[y0 * sw + x0] * (1 - tx) + d[y0 * sw + x1] * tx, b = d[y1 * sw + x0] * (1 - tx) + d[y1 * sw + x1] * tx;
+      D[y * w + x] = a * (1 - ty) + b * ty;
+    }
+  }
+  return D;
+}
 async function smoothWithAI(job = null) {
+  const sw = stopwatch(`suavizado de ${S.frames.length} vistas` + (job ? " (segundo plano)" : ""));
   const F = S.frames.slice(), O = S.offsets.map((o) => ({ ...o })), anchor = S.anchor, n = F.length;
   const D = [], changed = () => S.frames.length !== F.length || S.frames.some((f, i) => f !== F[i]);
   for (let i = 0; i < n; i++) {
     if (job && (job.cancel || changed())) return false;
     setStatus(job ? `Suavizando con IA en segundo plano: vista ${i + 1} de ${n}… (puedes seguir usando la app)` : `Calculando la profundidad de la vista ${i + 1} de ${n}…`);
-    D.push(await estimateDepth(F[i], !!job));
+    D.push(await depthHalf(F[i], !!job));
   }
   if (job) { // espera a que termine lo que se esté haciendo (exportar, guardar) y revisa que las vistas sigan siendo las mismas
     while (S.busy && !job.cancel) await sleep(300);
@@ -3501,6 +3572,7 @@ async function smoothWithAI(job = null) {
   outF.push(F[n - 1]);
   setFrames(outF, { anchor });
   setSpeed(60);
+  sw.done();
   setStatus(`Listo: ${n} vistas reales + ${outF.length - n} intermedias. El movimiento es más suave y el fondo sigue siendo real.` + (job && job.tail ? " " + job.tail : ""), "ok");
   return true;
 }
@@ -3534,6 +3606,21 @@ $("#claude-review").checked = claudeReview();
 if (claudeKey()) $("#claude-key").placeholder = "Guardada";
 updateCapUI();
 $("#motion-dolly").hidden = !glOk(); // el dolly solo existe con la tarjeta gráfica
+// Uso de hoy de las funciones en la nube (solo conteos; no hace falta la contraseña).
+async function showUsage() {
+  $("#app-version").textContent = "Versión " + APP_VERSION;
+  const el = $("#usage");
+  if (window.claude) { $("#usage-row").hidden = true; return; }
+  el.textContent = "Consultando…";
+  try {
+    const get = async (u) => { const r = await fetch(u, { cache: "no-store" }); return r.ok ? r.json() : null; };
+    const [c, f] = await Promise.all([get("/api/decidir"), get("/api/rellenar")]);
+    const parts = [];
+    if (c && c.limite != null) parts.push(`Claude ${c.usadas} de ${c.limite} consultas`);
+    if (f && f.limite != null) parts.push(`relleno en la nube ${f.usadas} de ${f.limite}`);
+    el.textContent = parts.length ? parts.join(" · ") + " (se reinicia a medianoche)." : "No disponible en este momento.";
+  } catch (e) { el.textContent = "Sin conexión: no se pudo consultar."; }
+}
 // Resumen técnico para «Informar un problema». No incluye fotos, contraseñas ni la clave de Claude.
 function informe() {
   const d = S.depth, mm = (q) => { try { return matchMedia(q).matches; } catch (e) { return false; } };
@@ -3561,6 +3648,6 @@ $("#report-btn").addEventListener("click", async () => {
   }
 });
 // Pruebas automáticas (carpeta pruebas/): con ?pruebas en la dirección se exponen funciones internas. No hay datos privados.
-if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, smoothBusy: () => !!smoothJob, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
+if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, estimateDepth, guidedRefine, smoothBusy: () => !!smoothJob, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
 })();
 </script>

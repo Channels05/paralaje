@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 & (Join-Path $root "build.ps1") | Out-Null
-$html = [System.IO.File]::ReadAllText((Join-Path $root "dist\index.html"), [System.Text.Encoding]::UTF8)
+$html = [System.IO.File]::ReadAllText((Join-Path $root "dist/index.html"), [System.Text.Encoding]::UTF8)
 $html = $html.Replace("<head>", "<head>`n<script src=""camara-simulada.js""></script>")
 $html = $html.Replace("</body>", "<script src=""escena.js""></script>`n<script src=""pruebas.js""></script>`n</body>")
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot "pagina.html"), $html, (New-Object System.Text.UTF8Encoding $false))

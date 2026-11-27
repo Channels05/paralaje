@@ -1,0 +1,29 @@
+# Pruebas automáticas de Paralaje en cada subida: arma la app y corre las pruebas rápidas en un Chromium sin pantalla.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Armar la app
+        shell: pwsh
+        run: ./build.ps1
+      - name: Correr las pruebas
+        run: node pruebas/ci.mjs

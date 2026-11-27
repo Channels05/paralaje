@@ -14,7 +14,8 @@ Cámara 3D en el celular. Convierte fotos en **wigglegrams** y fotos 3D animadas
 - **Look análogo:** películas (Portra 400, Gold 200, Cinestill 800T, HP5), grano y bordes de negativo o copia.
 - **Exporta** GIF, WebP animado (donde el navegador lo permite), video MP4/WebM de 6 o 15 s y anaglifo rojo/cian, en formato original, 4:5 o 9:16. Se puede compartir con el menú del teléfono.
 - **Galería** local (IndexedDB) y funcionamiento sin internet una vez descargadas las IA.
-- **Informar un problema** (en Galería): copia un resumen técnico sin fotos ni contraseñas.
+- **Ajustes** (pestaña propia): calidad de la IA, suavizado del video, Claude, relleno en la nube, contraseña y uso de hoy.
+- **Informar un problema** (en Ajustes): copia un resumen técnico sin fotos ni contraseñas, con los tiempos de cada paso. El registro sobrevive si Safari recarga la app.
 
 ## Cómo funciona
 
@@ -28,9 +29,9 @@ Todo corre en el navegador del usuario; las fotos no se suben a ningún servidor
 
 ## Funciones en la nube (opcionales)
 
-**Claude** (Capturar → «Decidir los ajustes con Claude»): la app manda una copia chica de la foto (768 px) y los datos que ya calculó a `/api/decidir`, que consulta a Claude (`claude-opus-5-5`, salida estructurada con zod). Claude elige el punto quieto, si el recorte de persona es válido (o recorta una mascota u objeto con SlimSAM), el movimiento, el relieve y la película. Con «Claude revisa el resultado», después mira las dos vistas de los extremos (`/api/revisar`) y la app corrige una vez el relieve o el recorte. Si algo falla, se usan los ajustes automáticos.
+**Claude** (Ajustes → «Decidir los ajustes con Claude»): la app manda una copia chica de la foto (768 px) y los datos que ya calculó a `/api/decidir`, que consulta a Claude (`claude-opus-5-5`, salida estructurada con zod). Claude elige el punto quieto, si el recorte de persona es válido (o recorta una mascota u objeto con SlimSAM), el movimiento, el relieve y la película. Con «Claude revisa el resultado», después mira las dos vistas de los extremos (`/api/revisar`) y la app corrige una vez el relieve o el recorte. Si algo falla, se usan los ajustes automáticos.
 
-**Relleno en la nube** (Capturar → «Rellenar el fondo en la nube»): `/api/rellenar` manda la zona alrededor de la persona, con el hueco pintado de gris, a FLUX.2 [klein] 4B en Workers AI. La app usa solo los píxeles del hueco, con borde difuminado y el tono emparejado. Si falla, usa el relleno del teléfono (MI-GAN).
+**Relleno en la nube** (Ajustes → «Rellenar el fondo en la nube»): `/api/rellenar` manda la zona alrededor de la persona, con el hueco pintado de gris, a FLUX.2 [klein] 4B en Workers AI. La app usa solo los píxeles del hueco, con borde difuminado y el tono emparejado. Si falla, usa el relleno del teléfono (MI-GAN).
 
 Necesitan dos secretos en Cloudflare Pages (nunca en el código):
 
@@ -55,6 +56,8 @@ Pruebas automáticas (alineación con videos sintéticos, cámara simulada, movi
 ```powershell
 .\pruebas\ejecutar.ps1   # luego abrir http://127.0.0.1:8741/pagina.html?pruebas
 ```
+
+Las pruebas rápidas también corren solas en GitHub Actions en cada subida (`.github/workflows/pruebas.yml`, con Playwright y Chromium sin pantalla). En este computador, sin abrir el navegador: `.\build.ps1` y luego `$env:PW_CHANNEL = "msedge"; node pruebas/ci.mjs`.
 
 Publicar en Cloudflare Pages (proyecto `paralaje`):
 

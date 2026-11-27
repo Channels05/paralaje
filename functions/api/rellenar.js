@@ -10,6 +10,13 @@ const PROMPT = "Fill the flat gray area with the background that would naturally
 
 const claveDelDia = () => "relleno:" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
 
+// GET /api/rellenar: cuántos rellenos van hoy (sin datos privados), para «Uso de hoy» en Ajustes.
+export async function onRequestGet({ env }) {
+  if (!env.LIMITE) return json({ error: "Falta el contador (KV LIMITE)." }, 503);
+  const limite = Math.max(0, parseInt(env.LIMITE_RELLENO || "30", 10) || 0);
+  return json({ limite, usadas: parseInt((await env.LIMITE.get(claveDelDia())) || "0", 10) || 0 });
+}
+
 export async function onRequestPost({ request, env }) {
   if (!env.AI) return json({ error: "El relleno en la nube no está configurado (Workers AI)." }, 503);
   if (!env.PARALAJE_CLAVE || !env.LIMITE) return json({ error: "El servidor no está configurado." }, 503);

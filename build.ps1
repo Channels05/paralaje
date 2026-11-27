@@ -1,4 +1,4 @@
-# Arma dist/ (página completa + archivos de app instalable) a partir de app.html, para publicarla fuera de claude.ai
+﻿# Arma dist/ (página completa + archivos de app instalable) a partir de app.html, para publicarla fuera de claude.ai
 # (Cloudflare Pages, GitHub Pages o un servidor local). Uso:  .\build.ps1
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -27,5 +27,5 @@ $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $dist "index.html"), $html, (New-Object System.Text.UTF8Encoding $false))
 # Archivos de la app instalable: manifiesto, íconos, service worker y cabeceras de Cloudflare.
-Copy-Item -Path (Join-Path $root "pwa\*") -Destination $dist -Force
+Copy-Item -Path (Join-Path $root "pwa/*") -Destination $dist -Force
 Write-Output "Listo: dist\index.html + archivos de la app"
