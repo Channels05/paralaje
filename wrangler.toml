@@ -10,4 +10,4 @@ binding = "LIMITE"
 id = "80f49861d85a40fd8e721c156d123e8c"
 
 [vars]
-LIMITE_DIARIO = "50" # fotos con Claude por día; cambiarlo aquí y volver a publicar
+LIMITE_DIARIO = "10" # fotos con Claude por día; cambiarlo aquí y volver a publicar

@@ -37,7 +37,7 @@ npx wrangler pages secret put PARALAJE_CLAVE --project-name paralaje
 
 `PARALAJE_CLAVE` es una contraseña propia que se escribe una vez en la app, para que nadie más gaste el saldo de la API. Después de ponerlos, volver a publicar.
 
-**Límite de gasto:** la función acepta como máximo `LIMITE_DIARIO` fotos por día (hora de Chile; 50 por defecto, en `wrangler.toml`). El contador vive en Cloudflare KV (binding `LIMITE`). `GET /api/decidir` muestra cuántas van hoy.
+**Límite de gasto:** la función acepta como máximo `LIMITE_DIARIO` fotos por día (hora de Chile; hoy 10, en `wrangler.toml`). El contador vive en Cloudflare KV (binding `LIMITE`). `GET /api/decidir` muestra cuántas van hoy.
 
 ## Desarrollo
 
