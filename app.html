@@ -383,6 +383,7 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
             <button type="button" data-motion="orbit" aria-pressed="false">Órbita</button>
             <button type="button" data-motion="dolly" aria-pressed="false" id="motion-dolly">Dolly</button>
           </div>
+          <button class="btn" id="back-real" type="button" hidden>Volver a las vistas del video</button>
         </div>
 
         <div class="row" id="depth-row" hidden>
@@ -948,12 +949,15 @@ function paint(ctx, i, lay) {
   applyLook(ctx, lay.x, lay.y, lay.iw, lay.ih, i + 1);
 }
 function sequence() {
-  const n = S.frames.length, seq = [];
-  for (let i = 0; i < n; i++) seq.push(i);
-  if (S.depth && (S.depth.motion === "smooth" || S.depth.motion === "orbit")) return seq; // ya son un ciclo cerrado
-  if (S.pingpong && n > 2) for (let i = n - 2; i > 0; i--) seq.push(i);
+  let idx = [...Array(S.frames.length).keys()];
+  if (S.depth && (S.depth.motion === "smooth" || S.depth.motion === "orbit")) return idx; // ya son un ciclo cerrado
+  // Vistas reales (video, fotos): «Wiggle» usa 4 repartidas, como una cámara de 4 lentes; «Suave», todas y sin pausa.
+  const real = !S.depth, smooth = real && S.realMotion === "smooth";
+  if (real && !smooth && idx.length > 4) idx = [0, 1, 2, 3].map((k) => Math.round((k * (S.frames.length - 1)) / 3));
+  const n = idx.length, seq = idx.slice();
+  if ((S.pingpong || smooth) && n > 2) for (let i = n - 2; i > 0; i--) seq.push(idx[i]);
   // Pausa en los extremos: la vista de cada punta dura el doble, como el ritmo de una cámara de 4 lentes.
-  if (S.hold && S.pingpong && n >= 2) { seq.splice(n - 1, 0, n - 1); seq.unshift(0); }
+  if (S.hold && S.pingpong && !smooth && n >= 2) { seq.splice(n - 1, 0, idx[n - 1]); seq.unshift(idx[0]); }
   return seq;
 }
 // Cuánta profundidad útil tiene la foto: persona frente a fondo, o el rango entre el 10 % más lejano y el 10 % más cercano.
@@ -1006,6 +1010,7 @@ function swapFrames(list, keepExtra) {
   const keep = new Set(list);
   if (keepExtra) keep.add(keepExtra);
   if (S.depth && S.depth.src) keep.add(S.depth.src);
+  if (S.realKeep) for (const c of S.realKeep) keep.add(c); // vistas reales guardadas para «Volver a las vistas del video»
   for (const c of S.frames) if (!keep.has(c)) releaseCanvas(c);
   S.frames = list;
 }
@@ -1084,9 +1089,11 @@ function renderViews() {
   $("#depth-row").hidden = !S.depth;
   $("#subject-row").hidden = !S.depth;
   $("#quality-row-edit").hidden = !S.depth;
-  $("#motion-row").hidden = !S.depth;
+  $("#motion-row").hidden = !S.depth && S.frames.length < 3;
   $("#mode-depth").hidden = !S.depth;
-  if (S.depth) document.querySelectorAll("#seg-motion button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.motion === S.depth.motion)));
+  const curMotion = S.depth ? S.depth.motion : S.realMotion || "wiggle";
+  document.querySelectorAll("#seg-motion button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.motion === curMotion)));
+  $("#back-real").hidden = !(S.depth && S.realKeep);
   $("#nudge-row").hidden = one || !!S.depth;
   $("#exp-gif").disabled = $("#exp-vid").disabled = one;
   $("#exp-vid").hidden = S.mode === "anaglyph";
@@ -2023,7 +2030,8 @@ function setSpeed(ms) {
   S.speed = ms; $("#speed").value = String(ms); $("#speed-out").textContent = ms + " ms";
 }
 async function setMotion(motion) {
-  if (!S.depth || S.busy) return;
+  if (S.busy) return;
+  if (!S.depth) { await setRealMotion(motion); return; }
   S.busy = true;
   S.motion = S.depth.motion = motion;
   S.depth.cs = motionPath(motion);
@@ -2036,8 +2044,33 @@ async function setMotion(motion) {
   S.busy = false;
 }
 document.querySelectorAll("#seg-motion button").forEach((b) => b.addEventListener("click", () => setMotion(b.dataset.motion)));
+// Movimiento con vistas reales (video o varias fotos).
+async function setRealMotion(motion) {
+  if (S.frames.length < 2) return;
+  if (motion === "wiggle" || motion === "smooth") {
+    S.realMotion = motion; tick = 0; S.shared = null; updateShareLabel();
+    setSpeed(motion === "smooth" ? 70 : SPEED_BY_MOTION.wiggle);
+    refresh();
+    setStatus(motion === "wiggle" ? "Wiggle: 4 vistas reales a saltos, como una cámara 3D de 4 lentes."
+      : "Suave: todas las vistas reales, de ida y vuelta." + (S.frames.length < 10 && !$("#smooth-ai").hidden ? " Para más fluidez, toca «Suavizar con IA»." : ""), "ok");
+    return;
+  }
+  // Órbita y dolly necesitan mover la cámara hacia arriba o hacia adelante, y el video solo se movió de lado:
+  // se crean con IA desde el cuadro central. Las vistas reales quedan guardadas para volver.
+  const keep = S.frames.slice(), mid = keep[Math.floor((keep.length - 1) / 2)];
+  S.realKeep = keep;
+  await makeDepth3D(mid, { motion, keepReal: true, note: "Órbita y dolly se crean con IA desde el cuadro central: el video solo se movió de lado. «Volver a las vistas del video» deshace esto." });
+  if (!S.depth && S.realKeep) { const f = S.realKeep; S.realKeep = null; setRealFrames(f, "No se pudo crear con IA: se mantienen las vistas del video."); } // falló la IA
+  refresh();
+}
+$("#back-real").addEventListener("click", () => {
+  if (!S.realKeep || S.busy) return;
+  const f = S.realKeep; S.realKeep = null;
+  setRealFrames(f, "De vuelta a las vistas reales del video.");
+});
 async function makeDepth3D(input, opts = {}) {
   if (S.busy) return;
+  if (!opts.keepReal) dropRealKeep(); // otra foto: las vistas del video anterior ya no sirven
   S.busy = true;
   $("#depth-btn").disabled = true;
   showTab("edit");
@@ -2068,6 +2101,7 @@ async function makeDepth3D(input, opts = {}) {
       if (!M && (dec.sujeto.tipo === "mascota" || dec.sujeto.tipo === "objeto")) M = await autoSubjectMask(src, dec.sujeto);
       if (dec.movimiento !== "dolly" || glOk()) S.motion = dec.movimiento;
     }
+    if (opts.motion && (opts.motion !== "dolly" || glOk())) S.motion = opts.motion; // pedido a mano: manda sobre Claude
     const depth = { src, raw, M, D: null, w: src.width, h: src.height, motion: S.motion, cs: motionPath(S.motion), half: 0, view: null };
     depth.D = finalDepth(depth);
     depth.focus = computeFocus(depth);
@@ -3003,9 +3037,19 @@ function stabilize(frames) {
   });
   return { frames: out2, maxDeg: (maxA * 180) / Math.PI };
 }
+// Suelta las vistas reales guardadas (salvo las que se siguen usando).
+function dropRealKeep(except) {
+  if (!S.realKeep) return;
+  const ex = new Set(except || []);
+  for (const c of S.realKeep) if (!ex.has(c) && !S.frames.includes(c)) releaseCanvas(c);
+  S.realKeep = null;
+}
 function setRealFrames(frames, okMsg) {
+  dropRealKeep(frames);
+  S.realMotion = frames.length > 4 ? "smooth" : "wiggle"; // un video tiene vistas de sobra para un barrido suave
   const st = stabilize(frames);
   setFrames(st.frames);
+  setSpeed(S.realMotion === "smooth" ? 70 : SPEED_BY_MOTION.wiggle);
   const rot = st.maxDeg ? ` Giro de la mano corregido (${st.maxDeg.toFixed(1).replace(".", ",")}°).` : "";
   if (parallaxLevel() < 3) {
     $("#to-ai").hidden = false;
