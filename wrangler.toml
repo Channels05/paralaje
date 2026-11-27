@@ -1,0 +1,13 @@
+# Configuración de Cloudflare Pages para Paralaje (la usa `wrangler pages deploy`).
+# Los secretos (ANTHROPIC_API_KEY, PARALAJE_CLAVE) no van aquí: se guardan con `wrangler pages secret put`.
+name = "paralaje"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+# Contador de fotos con Claude por día (límite de gasto).
+[[kv_namespaces]]
+binding = "LIMITE"
+id = "80f49861d85a40fd8e721c156d123e8c"
+
+[vars]
+LIMITE_DIARIO = "50" # fotos con Claude por día; cambiarlo aquí y volver a publicar

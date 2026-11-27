@@ -2096,7 +2096,7 @@ async function askClaude(src, raw, M0, ip) {
     const r = await fetch("/api/decidir", { method: "POST", headers: { "content-type": "application/json", "x-paralaje-clave": key }, body: JSON.stringify({ image: b64, contexto }), signal: ctl.signal });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.decision) { S.claudeNote = "(Claude: " + (j.error || "error " + r.status) + " Se usaron los ajustes automáticos.)"; return null; }
-    S.claudeNote = "Claude: " + j.decision.explicacion;
+    S.claudeNote = "Claude: " + j.decision.explicacion + (j.limite ? ` (${j.usadas} de ${j.limite} fotos con Claude hoy.)` : "");
     return j.decision;
   } catch (e) {
     S.claudeNote = "(Claude no respondió a tiempo; se usaron los ajustes automáticos.)";
