@@ -2,7 +2,7 @@
 // - La página: primero la red (para recibir actualizaciones) y, si no hay conexión, la copia guardada.
 // - Librerías y fuentes (jsDelivr, Google Fonts): de la caché si ya están; si no, se descargan y se guardan.
 // - Los modelos de IA ya los guardan transformers.js y la app en la Cache API, así que aquí no se duplican.
-const VERSION = "paralaje-v9"; // subir al cambiar el diseño o los íconos
+const VERSION = "paralaje-v10"; // subir al cambiar el diseño o los íconos
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 const CDN = ["https://cdn.jsdelivr.net/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
 

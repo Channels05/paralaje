@@ -2402,18 +2402,29 @@ async function readIphoneDepth(file) {
 
 /* ---------------- Captura ---------------- */
 const video = $("#video");
-let stream = null, camOk = false;
-async function startCam() {
-  if (stream) return;
+let stream = null, camOk = false, camStart = null;
+// Un solo encendido a la vez: al volver a Capturar pueden llegar dos pedidos juntos (cambio de pestaña y volver a la
+// app), y en el iPhone una segunda cámara abierta deja la primera congelada.
+function startCam() {
+  if (stream) return Promise.resolve();
+  if (!camStart) camStart = openCam().finally(() => { camStart = null; });
+  return camStart;
+}
+async function openCam() {
   const msg = $("#cam-msg");
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.hidden = false; camOk = false; updateCapUI(); return; }
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    if ($("#view-cap").hidden || document.hidden) { s.getTracks().forEach((t) => t.stop()); return; } // ya no está en Capturar
+    stream = s;
+    const track = s.getVideoTracks()[0];
+    // Si el sistema corta la cámara (llamada, otra app), se marca para volver a abrirla en el próximo disparo.
+    track?.addEventListener("ended", () => { if (stream === s) { stream = null; video.srcObject = null; } });
     // Si el teléfono entregó otra cámara de la pedida, se respeta la que llegó.
-    const got = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+    const got = track?.getSettings?.().facingMode;
     if (got === "user" || got === "environment") S.facing = got;
     updateFlipUI();
-    video.srcObject = stream;
+    video.srcObject = s;
     await video.play();
     msg.hidden = true; camOk = true;
   } catch (err) {
@@ -2424,6 +2435,14 @@ async function startCam() {
 function stopCam() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null; video.srcObject = null;
+}
+// Antes de disparar: la cámara tiene que estar viva y entregando imagen. Si se cortó o quedó en pausa, se reabre.
+async function camReady() {
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t || t.readyState !== "live") { stopCam(); await startCam(); }
+  if (stream && video.paused) { try { await video.play(); } catch (e) { /* sigue con lo que haya */ } }
+  for (let i = 0; i < 20 && stream && !video.videoWidth; i++) await sleep(50); // recién abierta: espera el primer cuadro
+  return !!stream && video.videoWidth > 0;
 }
 function updateCapUI() {
   const n = S.nTarget, k = S.captures.length;
@@ -2504,7 +2523,7 @@ $("#flip").addEventListener("click", async () => {
 $("#shutter").addEventListener("click", async () => {
   if (S.nTarget === "v") { if (!camOk) $("#file-video").click(); else recordSlide(); return; }
   if (!camOk) { $("#file-cam").click(); return; }
-  if (!video.videoWidth) return;
+  if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   const flash = () => { const f = $(".finder"); f.animate([{ filter: "brightness(1.8)" }, { filter: "none" }], { duration: 180 }); };
   if ($("#burst").checked) {
     $("#shutter").disabled = true;
@@ -2999,7 +3018,8 @@ function useVideoFrames(frames) {
   setRealFrames(frames, "Listo: 6 cuadros reales del recorrido. Toca el sujeto para dejarlo quieto.");
 }
 async function recordSlide() {
-  if (!video.videoWidth || S.busy) return;
+  if (S.busy) { $("#hud-hint").textContent = "Espera, todavía está procesando…"; return; }
+  if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   S.busy = true; $("#shutter").disabled = true;
   const list = [], t0 = performance.now();
   $("#hud-hint").textContent = "¡Desliza a la derecha →!";
@@ -3011,9 +3031,26 @@ async function recordSlide() {
   }
   $("#shutter").disabled = false; S.busy = false;
   updateCapUI();
+  if (list.length < 2 || frozen(list[0], list[list.length - 1])) {
+    // Cuadros idénticos (ni siquiera el ruido del sensor cambió): la imagen estaba congelada, no fue la mano.
+    for (const c of list) releaseCanvas(c);
+    const msg = "La cámara se congeló y se reinició: toca y desliza otra vez";
+    $("#hud-hint").textContent = msg;
+    stopCam(); startCam().then(() => { $("#hud-hint").textContent = msg; });
+    return;
+  }
   const idx = chooseFrames(list), picked = idx ? idx.map((i) => list[i]) : pickFrames(list);
   for (const c of list) if (!picked.includes(c)) releaseCanvas(c);
   useVideoFrames(picked);
+}
+// ¿Dos cuadros exactamente iguales? Una cámara viva siempre cambia un poco (ruido del sensor, la mano).
+function frozen(a, b) {
+  const w = 48, h = Math.max(1, Math.round((48 * a.height) / a.width)), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(a, 0, 0, w, h); const da = g.getImageData(0, 0, w, h).data;
+  g.drawImage(b, 0, 0, w, h); const db = g.getImageData(0, 0, w, h).data;
+  let d = 0; for (let i = 0; i < da.length; i += 4) d += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]);
+  return d / (w * h * 2) < 0.05;
 }
 async function framesFromVideo(file) {
   const v = document.createElement("video");
