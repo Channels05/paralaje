@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   pruebas:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.57 aún no tiene Chromium para Ubuntu 26.04 (el ubuntu-latest de hoy)
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
