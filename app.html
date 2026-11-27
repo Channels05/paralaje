@@ -674,7 +674,17 @@ function grayRegion(canvas, x, y, w, h, scale = 1) {
   return { g, w, h, src };
 }
 // Busca dónde aparece el parche `tpl` (tw×th) dentro de `img`, probando desplazamientos (dx,dy) alrededor de (ox,oy).
-function bestMatch(tpl, tw, th, img, iw, ih, ox, oy, rx, ry) {
+// Error (SAD sin brillo medio) del parche `t`, ya sin su media, puesto en (x0,y0). Infinity si se sale o toca vacío.
+function sadAt(t, tw, th, img, iw, ih, x0, y0) {
+  if (x0 < 0 || y0 < 0 || x0 + tw > iw || y0 + th > ih) return Infinity;
+  let m = 0;
+  for (let y = 0; y < th; y++) { const row = (y0 + y) * iw + x0; for (let x = 0; x < tw; x++) { const v = img[row + x]; if (v < 0) return Infinity; m += v; } }
+  m /= tw * th;
+  let s = 0;
+  for (let y = 0, k = 0; y < th; y++) { const row = (y0 + y) * iw + x0; for (let x = 0; x < tw; x++, k++) s += Math.abs(t[k] - (img[row + x] - m)); }
+  return s;
+}
+function bestMatch(tpl, tw, th, img, iw, ih, ox, oy, rx, ry, sub = false) {
   let mt = 0; for (let i = 0; i < tpl.length; i++) mt += tpl[i];
   mt /= tpl.length;
   const t = new Float32Array(tpl.length);
@@ -700,29 +710,65 @@ function bestMatch(tpl, tw, th, img, iw, ih, ox, oy, rx, ry) {
       if (s < best) { best = s; bx = dx; by = dy; }
     }
   }
-  return { dx: bx, dy: by };
+  if (sub && best < Infinity) {
+    // Parábola por el mínimo y sus dos vecinos: da décimas de píxel (menos temblor en el punto quieto).
+    const at = (dx, dy) => sadAt(t, tw, th, img, iw, ih, ox + dx, oy + dy);
+    const para = (a, c) => { const d = a - 2 * best + c; return Number.isFinite(d) && d > 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d))) : 0; };
+    return { dx: bx + para(at(bx - 1, by), at(bx + 1, by)), dy: by + para(at(bx, by - 1), at(bx, by + 1)), err: best };
+  }
+  return { dx: bx, dy: by, err: best };
 }
-function matchFrame(f0, fi, anchor) {
+// Cuánta textura "gruesa" tiene un parche cuadrado de lado w: desviación del gris después de suavizarlo con un
+// promedio de radio rb. Así no cuentan los detalles finos (pecas, grano, puntitos), que un cuadro movido borra.
+function texture(g, w, rb) {
+  const n = w * w, b = new Float32Array(n);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    let s = 0, c = 0;
+    for (let yy = Math.max(0, y - rb); yy <= Math.min(w - 1, y + rb); yy++) for (let xx = Math.max(0, x - rb); xx <= Math.min(w - 1, x + rb); xx += 1) { const v = g[yy * w + xx]; if (v >= 0) { s += v; c++; } }
+    b[y * w + x] = c ? s / c : -1;
+  }
+  let k = 0, m = 0, v = 0;
+  for (const x of b) if (x >= 0) { k++; m += x; }
+  if (!k) return 0;
+  m /= k; for (const x of b) if (x >= 0) v += (x - m) * (x - m);
+  return Math.sqrt(v / k);
+}
+// Si el punto tocado tiene poca textura (una mejilla, una pared lisa) el parche calza en cualquier parte: se agranda
+// hasta que tenga bordes que seguir.
+const MIN_TEXTURE = 12;
+function matchFrame(f0, fi, anchor, guess = null, win = 0, reach = 0.3) {
+  let gx, gy, k;
+  if (guess) { gx = Math.round(guess.x); gy = Math.round(guess.y); k = win; }
+  else {
   // 1) búsqueda gruesa en una versión pequeña
   const s = 320 / f0.width;
   const a = grayRegion(f0, 0, 0, Math.round(f0.width * s), Math.round(f0.height * s), s);
   const b = grayRegion(fi, 0, 0, Math.round(fi.width * s), Math.round(fi.height * s), s);
-  const r = 14, tw = 2 * r + 1;
-  const cx = Math.min(Math.max(Math.round(anchor.x * s), r), a.w - r - 1);
-  const cy = Math.min(Math.max(Math.round(anchor.y * s), r), a.h - r - 1);
-  const tpl = new Float32Array(tw * tw);
-  for (let y = 0; y < tw; y++) for (let x = 0; x < tw; x++) tpl[y * tw + x] = a.g[(cy - r + y) * a.w + (cx - r + x)];
-  const coarse = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, Math.round(a.w * 0.3), Math.round(a.h * 0.1));
-  let gx = Math.round(coarse.dx / s), gy = Math.round(coarse.dy / s);
+  let r, tw, tpl, cx, cy;
+  for (r of [14, 20, 28]) {
+    tw = 2 * r + 1;
+    cx = Math.min(Math.max(Math.round(anchor.x * s), r), a.w - r - 1);
+    cy = Math.min(Math.max(Math.round(anchor.y * s), r), a.h - r - 1);
+    tpl = new Float32Array(tw * tw);
+    for (let y = 0; y < tw; y++) for (let x = 0; x < tw; x++) tpl[y * tw + x] = a.g[(cy - r + y) * a.w + (cx - r + x)];
+    if (texture(tpl, tw, 2) >= MIN_TEXTURE) break;
+  }
+  const coarse = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, Math.round(a.w * reach), Math.round(a.h * 0.1));
+  gx = Math.round(coarse.dx / s); gy = Math.round(coarse.dy / s); k = Math.ceil(1 / s) + 2;
+  }
   // 2) ajuste fino a resolución completa
-  const R = 32, TW = 2 * R + 1, k = Math.ceil(1 / s) + 2;
-  const ax = Math.min(Math.max(Math.round(anchor.x), R), f0.width - R - 1);
-  const ay = Math.min(Math.max(Math.round(anchor.y), R), f0.height - R - 1);
-  const T = grayRegion(f0, ax - R, ay - R, TW, TW).g;
+  let R, TW, ax, ay, T;
+  for (R of [32, 48, 64]) {
+    TW = 2 * R + 1;
+    ax = Math.min(Math.max(Math.round(anchor.x), R), f0.width - R - 1);
+    ay = Math.min(Math.max(Math.round(anchor.y), R), f0.height - R - 1);
+    T = grayRegion(f0, ax - R, ay - R, TW, TW).g;
+    if (texture(T, TW, 4) >= MIN_TEXTURE) break;
+  }
   const W = TW + 2 * k;
   const reg = grayRegion(fi, ax - R + gx - k, ay - R + gy - k, W, W).g;
-  const fine = bestMatch(T, TW, TW, reg, W, W, k, k, k, k);
-  return { x: gx + fine.dx, y: gy + fine.dy };
+  const fine = bestMatch(T, TW, TW, reg, W, W, k, k, k, k, true);
+  return { x: gx + fine.dx, y: gy + fine.dy, err: fine.err / T.length }; // error por píxel: comparable entre tamaños
 }
 function computeCrop() {
   const f = S.frames;
@@ -745,7 +791,22 @@ function align() {
     computeCrop();
     return;
   }
-  S.offsets =S.frames.map((f, i) => (i === 0 ? { x: 0, y: 0 } : matchFrame(S.frames[0], f, S.anchor)));
+  // Vistas reales: cada una se busca en la anterior, que se parece más (en un video la última está a ~10 cm y puede
+  // venir movida), y se afina contra la primera cerca de ahí. Se revisa de ida y vuelta: si el encadenado no vuelve a
+  // su punto, se busca directo en la primera y vale eso si sí vuelve.
+  const F = S.frames, off = [{ x: 0, y: 0 }], win = Math.max(3, Math.round(F[0].width * 0.006));
+  const reach = F.length > 4 ? 0.15 : 0.3; // en un video los cuadros vecinos están cerca; en 3–4 fotos, más lejos
+  const backOk = (fa, fb, at, d, rr) => { const r = matchFrame(fb, fa, { x: at.x + d.x, y: at.y + d.y }, null, 0, rr); return Math.hypot(r.x + d.x, r.y + d.y) < 3; };
+  for (let i = 1; i < F.length; i++) {
+    const p = off[i - 1], ap = { x: S.anchor.x + p.x, y: S.anchor.y + p.y }, step = matchFrame(F[i - 1], F[i], ap, null, 0, reach);
+    let r = matchFrame(F[0], F[i], S.anchor, { x: p.x + step.x, y: p.y + step.y }, win);
+    if (!backOk(F[i - 1], F[i], ap, step, reach)) { // el encadenado no vuelve a su punto: probar directo en la primera
+      const far = matchFrame(F[0], F[i], S.anchor);
+      if (Math.hypot(r.x - far.x, r.y - far.y) > 3 && backOk(F[0], F[i], S.anchor, far, 0.3)) r = far;
+    }
+    off.push({ x: r.x, y: r.y });
+  }
+  S.offsets = off.map((o) => ({ x: Math.round(o.x * 10) / 10, y: Math.round(o.y * 10) / 10 }));
   computeCrop();
 }
 
@@ -1032,7 +1093,7 @@ function renderViews() {
   $("#exp-gif").textContent = S.mode === "anaglyph" ? "Guardar JPG" : "Guardar GIF";
   $("#edit-hint").hidden = one;
 }
-const fmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+const fmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + String(Math.round(Math.abs(v) * 10) / 10).replace(".", ",");
 
 function setFrames(frames, opts = {}) {
   if (!opts.depth && S.depth) setSpeed(SPEED_BY_MOTION.wiggle);
@@ -2836,21 +2897,61 @@ function pickFrames(list, n = 6) {
   for (let k = 0; k < n; k++) out2.push(list[Math.round(a + ((b - a) * k) / (n - 1))]);
   return out2;
 }
+// Elige n cuadros con el mismo paso de recorrido (no de tiempo): la mano acelera y frena, y por tiempo las vistas
+// quedan disparejas. Cerca de cada paso prefiere el cuadro más nítido (sin barrido) y sin saltos verticales.
+// Devuelve los índices elegidos, o null si casi no hubo movimiento.
+function chooseFrames(list, n = 6) {
+  if (list.length <= n) return list.map((_, i) => i);
+  const W = 128, G = list.map((f) => { const g = grayRegion(f, 0, 0, W, Math.round((W * f.height) / f.width), W / f.width); if (g.src !== f) releaseCanvas(g.src); return g; });
+  const sharp = G.map(({ g, w, h }) => {
+    let s = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; s += Math.abs(g[i + 1] - g[i - 1]) + Math.abs(g[i + w] - g[i - w]); }
+    return s / ((w - 2) * (h - 2));
+  });
+  // Desplazamiento de la escena entre cuadros seguidos (parche central grande: domina el fondo), acumulado.
+  const pos = [{ x: 0, y: 0 }];
+  for (let i = 1; i < G.length; i++) {
+    const a = G[i - 1], b = G[i], tw = Math.round(a.w * 0.5), th = Math.round(a.h * 0.5), x0 = (a.w - tw) >> 1, y0 = (a.h - th) >> 1;
+    const tpl = new Float32Array(tw * th);
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) tpl[y * tw + x] = a.g[(y0 + y) * a.w + x0 + x];
+    const m = bestMatch(tpl, tw, th, b.g, b.w, b.h, x0, y0, Math.round(a.w * 0.2), Math.round(a.h * 0.06));
+    pos.push({ x: pos[i - 1].x + m.dx, y: pos[i - 1].y + m.dy });
+  }
+  const xs = pos.map((p) => p.x), lo = Math.min(...xs), hi = Math.max(...xs), span = hi - lo;
+  if (span < W * 0.02) return null;
+  const dir = xs[xs.length - 1] >= xs[0] ? 1 : -1, a = lo + span * 0.04, b = hi - span * 0.04, step = (b - a) / (n - 1);
+  const ys = pos.map((p) => p.y).sort((u, v) => u - v), yMed = ys[ys.length >> 1];
+  const sMin = Math.min(...sharp), sRange = Math.max(1e-6, Math.max(...sharp) - sMin); // nitidez de 0 (el más movido) a 1
+  const picked = [];
+  for (let k = 0; k < n; k++) {
+    const t = dir > 0 ? a + step * k : b - step * k, last = picked.length ? picked[picked.length - 1] : -1;
+    let best = -1, bestScore = -Infinity;
+    for (let i = last + 1; i < list.length; i++) {
+      const dx = Math.abs(xs[i] - t) / step;
+      if (dx > 0.45) continue;
+      const score = (sharp[i] - sMin) / sRange - 0.6 * dx - 0.3 * Math.min(2, Math.abs(pos[i].y - yMed) / (W * 0.02));
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) return null; // la mano volvió atrás o saltó: no hay un cuadro para ese paso
+    picked.push(best);
+  }
+  return picked;
+}
 /* ---- Estabilización: endereza el giro de la mano (rotación en el plano) entre vistas reales ----
    Al deslizar el teléfono de lado, el paralaje mueve las cosas solo en horizontal. Si además la mano giró,
    los puntos se mueven en vertical distinto según su posición x: dy ≈ c + θ·x. Se ajusta esa recta con
    ~20 parches repartidos por la foto y se gira la vista en −θ. */
-function estimateRoll(f0, fi) {
+function estimateRoll(f0, fi, near = false) {
   const s = 320 / f0.width, W = Math.round(f0.width * s), H = Math.round(f0.height * s);
   const a = grayRegion(f0, 0, 0, W, H, s), b = grayRegion(fi, 0, 0, Math.round(fi.width * s), Math.round(fi.height * s), s);
-  const r = 10, tw = 2 * r + 1, pts = [];
+  const r = 10, tw = 2 * r + 1, pts = [], rx = Math.round(W * (near ? 0.12 : 0.25));
   for (let gy = 1; gy <= 4; gy++) for (let gx = 1; gx <= 5; gx++) {
     const cx = Math.round((gx / 6) * W), cy = Math.round((gy / 5) * H);
     const tpl = new Float32Array(tw * tw); let m = 0, v = 0;
     for (let y = 0; y < tw; y++) for (let x = 0; x < tw; x++) { const g = a.g[(cy - r + y) * a.w + (cx - r + x)]; tpl[y * tw + x] = g; m += g; }
     m /= tpl.length; for (const g of tpl) v += (g - m) * (g - m);
     if (Math.sqrt(v / tpl.length) < 8) continue; // parche sin textura: no sirve para medir
-    const mt = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, Math.round(W * 0.25), Math.round(H * 0.08));
+    const mt = bestMatch(tpl, tw, tw, b.g, b.w, b.h, cx - r, cy - r, rx, Math.round(H * 0.08));
     pts.push({ x: cx - W / 2, dy: mt.dy });
   }
   if (pts.length < 6) return 0;
@@ -2859,14 +2960,18 @@ function estimateRoll(f0, fi) {
   let f = fit(pts);
   const res = pts.map((p) => Math.abs(p.dy - (f.c + f.t * p.x))), med = res.slice().sort((x, y) => x - y)[res.length >> 1];
   const good = pts.filter((p, i) => res[i] <= Math.max(1.5, 2.5 * med)); // descarta parches mal emparejados
-  if (good.length >= 5) f = fit(good);
-  return Math.atan(f.t);
+  if (good.length < 6) return 0; // pocos parches coinciden: medición dudosa, mejor no girar
+  f = fit(good);
+  const err = good.reduce((a, p) => a + Math.abs(p.dy - (f.c + f.t * p.x)), 0) / good.length;
+  return err > 1.2 ? 0 : Math.atan(f.t); // la recta no explica los parches (paralaje, movimiento): no es giro
 }
 function stabilize(frames) {
   if (frames.length < 2) return { frames, maxDeg: 0 };
-  const ang = frames.map((f, i) => (i ? estimateRoll(frames[0], f) : 0));
+  // Giro entre vistas vecinas (se parecen más que con la primera), acumulado.
+  const ang = [0];
+  for (let i = 1; i < frames.length; i++) ang.push(ang[i - 1] + estimateRoll(frames[i - 1], frames[i], frames.length > 4));
   const maxA = Math.max(...ang.map(Math.abs));
-  if (maxA < 0.0025 || maxA > 0.2) return { frames, maxDeg: 0 }; // menos de 0,15°: no vale la pena; más de 11°: medición dudosa
+  if (maxA < 0.007 || maxA > 0.2) return { frames, maxDeg: 0 }; // menos de 0,4°: no se nota y puede ser ruido; más de 11°: medición dudosa
   const out2 = frames.map((f, i) => {
     if (!ang[i]) return f;
     const c = document.createElement("canvas"); c.width = f.width; c.height = f.height;
@@ -2906,7 +3011,7 @@ async function recordSlide() {
   }
   $("#shutter").disabled = false; S.busy = false;
   updateCapUI();
-  const picked = pickFrames(list);
+  const idx = chooseFrames(list), picked = idx ? idx.map((i) => list[i]) : pickFrames(list);
   for (const c of list) if (!picked.includes(c)) releaseCanvas(c);
   useVideoFrames(picked);
 }
@@ -2915,14 +3020,19 @@ async function framesFromVideo(file) {
   v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
   try {
     await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("No se pudo leer el video")); });
-    const dur = Math.min(v.duration || 0, 3);
+    const seek = async (t) => { v.currentTime = t; await new Promise((r) => { v.onseeked = r; }); };
+    // Los WebM grabados en el navegador no dicen su duración hasta que se busca el final.
+    if (!Number.isFinite(v.duration)) { await Promise.race([seek(1e101), sleep(3000)]); }
+    const dur = Math.min(Number.isFinite(v.duration) ? v.duration : 0, 4);
     if (!dur) throw new Error("El video no tiene duración");
+    // Primero 24 cuadros chicos para medir el recorrido y la nitidez; después solo los 6 elegidos, en grande.
+    const N = 24, times = [], small = [];
+    for (let k = 0; k < N; k++) { const t = dur * (0.03 + (0.94 * k) / (N - 1)); await seek(t); times.push(t); small.push(toCanvas(v, v.videoWidth, v.videoHeight, 320)); }
+    setStatus("Eligiendo los cuadros…"); await sleep(10);
+    const idx = chooseFrames(small) || [0, 1, 2, 3, 4, 5].map((k) => Math.round(((N - 1) * (0.1 + 0.16 * k)) ));
+    for (const c of small) releaseCanvas(c);
     const list = [];
-    for (let k = 0; k < 6; k++) {
-      v.currentTime = dur * (0.1 + (0.8 * k) / 5);
-      await new Promise((r) => { v.onseeked = r; });
-      list.push(toCanvas(v, v.videoWidth, v.videoHeight, 1080));
-    }
+    for (const i of idx) { await seek(times[i]); list.push(toCanvas(v, v.videoWidth, v.videoHeight, 1080)); }
     return list;
   } finally { URL.revokeObjectURL(v.src); }
 }
