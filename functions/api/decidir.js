@@ -1,10 +1,9 @@
 // Cloudflare Pages Function: POST /api/decidir
 // Claude mira la foto y decide cómo hacer el 3D (sujeto, punto quieto, distancia del fondo, movimiento, relieve,
-// película). La clave de Anthropic vive solo aquí, como secreto de Cloudflare (ANTHROPIC_API_KEY); la app manda
-// además una contraseña propia (PARALAJE_CLAVE) para que nadie más gaste el saldo.
-import Anthropic from "@anthropic-ai/sdk";
+// película). Configuración, contraseña y límite diario: ver lib/claude.js.
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { MODELO, cliente, json, guardias, contar, imagenValida, errorClaude, limiteDiario, usadasHoy } from "../../lib/claude.js";
 
 const Decision = z.object({
   sujeto: z.object({
@@ -44,15 +43,6 @@ Criterios:
 - explicacion: una sola frase en español, corta, que la app muestra al usuario (por ejemplo: "Selfie con la pared cerca:
   movimiento suave y relieve bajo para que se vea natural").`;
 
-const json = (body, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-
-// Límite de gasto: cuántas fotos se le pueden mandar a Claude por día (hora de Chile). El contador vive en Cloudflare
-// KV (binding LIMITE). KV no es atómico: con dos fotos al mismo segundo puede contar una de menos, lo que no importa aquí.
-const limiteDiario = (env) => Math.max(0, parseInt(env.LIMITE_DIARIO || "50", 10) || 0);
-const claveDelDia = () => "dia:" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" }); // dia:2026-11-27
-async function usadasHoy(env) { return parseInt((await env.LIMITE.get(claveDelDia())) || "0", 10) || 0; }
-
 // GET /api/decidir: estado del límite (sin datos privados), para revisar que el contador funciona.
 export async function onRequestGet({ env }) {
   if (!env.LIMITE) return json({ error: "Falta el contador (KV LIMITE)." }, 503);
@@ -60,25 +50,16 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!env.ANTHROPIC_API_KEY || !env.PARALAJE_CLAVE) return json({ error: "Claude no está configurado en el servidor." }, 503);
-  if (!env.LIMITE) return json({ error: "Falta el contador del límite diario en el servidor." }, 503); // sin contador no se gasta
-  if (request.headers.get("x-paralaje-clave") !== env.PARALAJE_CLAVE) return json({ error: "Contraseña de Paralaje incorrecta." }, 401);
-  const limite = limiteDiario(env), usadas = await usadasHoy(env);
-  if (usadas >= limite) return json({ error: `Se llegó al límite de ${limite} fotos con Claude por hoy.`, limite, usadas }, 429);
-
+  const g = await guardias(request, env);
+  if (g instanceof Response) return g;
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: "Pedido inválido." }, 400); }
-  const image = typeof body.image === "string" ? body.image : "";
-  if (!image || image.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(image)) return json({ error: "Imagen inválida o demasiado grande." }, 400);
+  if (!imagenValida(body.image)) return json({ error: "Imagen inválida o demasiado grande." }, 400);
   const contexto = typeof body.contexto === "string" ? body.contexto.slice(0, 2000) : "";
-
-  // Se cuenta antes de llamar a Claude: también gastan saldo los pedidos que después fallan. Dura 2 días y se borra solo.
-  await env.LIMITE.put(claveDelDia(), String(usadas + 1), { expirationTtl: 172800 });
-
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const usadas = await contar(env, g.usadas);
   try {
-    const response = await client.beta.messages.parse({
-      model: "claude-opus-5-5",
+    const response = await cliente(env).beta.messages.parse({
+      model: MODELO,
       max_tokens: 16000,
       // Si Claude declina analizar una foto, la API reintenta en el mismo pedido con el modelo de respaldo adecuado.
       betas: ["server-side-fallback-2026-07-01"],
@@ -88,7 +69,7 @@ export async function onRequestPost({ request, env }) {
       messages: [{
         role: "user",
         content: [
-          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } },
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.image } },
           { type: "text", text: `Datos que calculó la app:\n${contexto}\n\nDecide los ajustes para esta foto.` },
         ],
       }],
@@ -96,12 +77,8 @@ export async function onRequestPost({ request, env }) {
     if (response.stop_reason === "refusal") return json({ error: "Claude no quiso analizar esta foto." }, 422);
     const decision = response.parsed_output;
     if (!decision) return json({ error: "Claude respondió en un formato inesperado." }, 502);
-    return json({ decision, modelo: response.model, limite, usadas: usadas + 1 });
+    return json({ decision, modelo: response.model, limite: g.limite, usadas });
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) return json({ error: "La clave de Anthropic del servidor no es válida." }, 502);
-    if (err instanceof Anthropic.RateLimitError) return json({ error: "Claude está ocupado; intenta en un momento." }, 429);
-    if (err instanceof Anthropic.BadRequestError) return json({ error: "Claude rechazó el pedido: " + err.message }, 502);
-    if (err instanceof Anthropic.APIError) return json({ error: `Error de la API de Claude (${err.status}).` }, 502);
-    return json({ error: "No se pudo contactar a Claude." }, 502);
+    return errorClaude(err);
   }
 }

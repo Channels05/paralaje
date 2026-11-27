@@ -10,3 +10,6 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# Página de pruebas armada por pruebas/ejecutar.ps1
+pruebas/pagina.html

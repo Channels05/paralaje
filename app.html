@@ -249,14 +249,26 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
         </div>
         <span class="hint">Alta da más detalle, pero la primera vez descarga ~100 MB más (y ~115 MB extra si el teléfono tiene WebGPU, para recortar mejor el pelo).</span>
       </div>
+      <div class="row" id="cloud-fill-row">
+        <span class="label">Relleno</span>
+        <label class="toggle" for="cloud-fill"><input type="checkbox" id="cloud-fill"> Rellenar el fondo en la nube (mejor; sube la foto a Cloudflare)</label>
+      </div>
       <div class="row" id="claude-row">
         <span class="label">Claude</span>
         <label class="toggle" for="use-claude"><input type="checkbox" id="use-claude"> Decidir los ajustes con Claude</label>
+      </div>
+      <div class="row" id="claude-review-row" hidden>
+        <span class="label">Revisión</span>
+        <label class="toggle" for="claude-review"><input type="checkbox" id="claude-review" checked> Claude revisa el resultado (1 consulta más)</label>
       </div>
       <div class="row" id="claude-key-row" hidden>
         <span class="label">Contraseña</span>
         <input type="password" id="claude-key" class="select" autocomplete="off" placeholder="La que pusiste en Cloudflare" aria-label="Contraseña de Paralaje para Claude">
         <button class="btn" id="claude-key-save" type="button">Guardar</button>
+      </div>
+      <div class="row" id="auto-smooth-row" hidden>
+        <span class="label">Fluidez</span>
+        <label class="toggle" for="auto-smooth"><input type="checkbox" id="auto-smooth" checked> Suavizar con IA al terminar</label>
       </div>
       <p class="hint" id="cap-hint-v" hidden><b>Video, el 3D más real:</b> toca el disparador y desliza el teléfono unos 10 cm hacia la derecha durante un segundo, sin girarlo. La app elige 6 cuadros del recorrido: nada lo inventa la IA.</p>
       <p class="hint" id="cap-hint-n" hidden><b>Varias fotos, como una cámara 3D real:</b> el teléfono tiene un solo lente, así que tú haces de lentes. Toma la <b>vista 1</b>, desplaza el teléfono <b>unos 3 cm a la derecha</b> sin girarlo y vuelve a disparar. Si no te mueves, las fotos salen iguales y no hay efecto. La foto anterior queda de sombra para mantener la altura.</p>
@@ -266,6 +278,8 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
         <input type="file" id="file-many" accept="image/*,image/heic,image/heif,.heic,.heif" multiple class="visually-hidden">
         <input type="file" id="file-cam" accept="image/*" capture="environment" class="visually-hidden">
         <label class="btn" for="file-one">1 foto de la galería (IA)</label>
+        <label class="btn" for="file-batch">Varias fotos con IA (en lote)</label>
+        <input type="file" id="file-batch" accept="image/*,image/heic,image/heif,.heic,.heif" multiple class="visually-hidden">
         <label class="btn" for="file-video">Importar video</label>
         <input type="file" id="file-video" accept="video/*" class="visually-hidden">
         <input type="file" id="file-one" accept="image/*,image/heic,image/heif,.heic,.heif" class="visually-hidden file-one">
@@ -442,10 +456,18 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
         </div>
       </div>
 
+      <div class="row" id="vid-len-row">
+        <span class="label">Duración del video</span>
+        <div class="seg" id="seg-vidlen" role="group" aria-label="Duración del video">
+          <button type="button" data-s="6" aria-pressed="true">6 s</button>
+          <button type="button" data-s="15" aria-pressed="false">15 s (Reels)</button>
+        </div>
+      </div>
       <div class="actions">
         <button class="btn primary" id="share" type="button" hidden>Compartir</button>
         <button class="btn primary" id="exp-gif" type="button">Guardar GIF</button>
         <button class="btn" id="exp-vid" type="button">Guardar video</button>
+        <button class="btn" id="exp-webp" type="button" hidden>Guardar WebP</button>
         <button class="btn primary" id="to-ai" type="button" hidden>Crear el 3D con IA desde la vista 1</button>
         <button class="btn" id="smooth-ai" type="button" hidden>Suavizar con IA (vistas intermedias)</button>
         <button class="btn" id="save-gal" type="button">Guardar en galería</button>
@@ -465,6 +487,13 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
       <p class="hint">Tus fotos 3D guardadas en este teléfono. Al abrir una vuelves a editarla (película, borde, movimiento) sin repetir la IA.</p>
       <div class="gallery" id="gallery"></div>
       <p class="hint" id="gal-empty" hidden>Todavía no guardas nada. En Editar, toca <b>Guardar en galería</b>.</p>
+      <div class="panel">
+        <div class="row">
+          <span class="label">¿Algo falló?</span>
+          <button class="btn" id="report-btn" type="button">Informar un problema</button>
+        </div>
+        <p class="hint">Copia un resumen técnico (teléfono, modo y últimos avisos y errores; sin fotos ni contraseñas) para pegarlo en el chat o mandarlo.</p>
+      </div>
     </div>
   </section>
 </div>
@@ -493,6 +522,10 @@ async function hasGPU() {
   if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return (gpuOk = false);
   try { gpuOk = !!(self.navigator && navigator.gpu && (await navigator.gpu.requestAdapter())); } catch (e) { gpuOk = false; }
   return gpuOk;
+}
+// iPhone/iPad con WebGPU (iOS 26+): solo para el recorte fino, y solo si la página lo pidió (ver fineOnIOS).
+async function iosGPU() {
+  try { return !!(self.navigator && navigator.gpu && (await navigator.gpu.requestAdapter())); } catch (e) { return false; }
 }
 function progressFor(what, progress) {
   const files = {};
@@ -550,7 +583,7 @@ export async function handle(task, p, progress) {
   }
   if (task === "person") {
     // Calidad alta con tarjeta gráfica: BiRefNet (mejor en el pelo). Si no hay WebGPU o falla, MODNet.
-    if (p.hq && (await hasGPU())) {
+    if (p.hq && ((await hasGPU()) || (p.iosFine && (await iosGPU())))) {
       try {
         const t = await tjs();
         if (!bi) {
@@ -612,6 +645,17 @@ const $ = (s) => document.querySelector(s);
 // iPhone/iPad (Safari limita la memoria total de los lienzos a unos cientos de MB) y teléfonos con poca RAM:
 // se trabaja con fotos y vistas más chicas, y menos vistas por movimiento.
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// Recorte fino del pelo (BiRefNet, WebGPU) en iPhone: solo con calidad alta y WebGPU. Antes de intentarlo se deja una
+// marca; si Safari se cae por memoria, la marca sigue al volver a abrir y no se vuelve a intentar en este teléfono.
+try {
+  if (localStorage.getItem("paralaje-fino-intento") === "1") {
+    localStorage.removeItem("paralaje-fino-intento"); localStorage.setItem("paralaje-fino-ios", "0");
+  }
+} catch (e) { /* sin almacenamiento */ }
+function fineOnIOS() {
+  if (!IS_IOS || !S.hq || !navigator.gpu) return false;
+  try { return localStorage.getItem("paralaje-fino-ios") !== "0"; } catch (e) { return false; }
+}
 const LOW_MEM = IS_IOS || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 const MAX_SIDE = LOW_MEM ? 1280 : 1600; // resolución de trabajo
 const PREVIEW_SIDE = LOW_MEM ? 720 : 1080;
@@ -636,7 +680,20 @@ function setStatus(text, kind) {
   const el = $("#status");
   el.textContent = text || "";
   el.className = "status" + (kind ? " " + kind : "");
+  if (text) logEvent(kind === "err" ? "aviso (error)" : "aviso", text);
 }
+/* ---- Registro para «Informar un problema»: últimos avisos y errores, sin fotos ni contraseñas ---- */
+const APP_VERSION = "paralaje-v12";
+const LOG = [];
+function logEvent(kind, text) {
+  const t = String(text).slice(0, 300), last = LOG[LOG.length - 1];
+  if (last && last.slice(9, 9 + kind.length + 22) === (kind + ": " + t).slice(0, kind.length + 22)) LOG.pop(); // progreso repetido: solo el último
+  LOG.push(new Date().toTimeString().slice(0, 8) + " " + kind + ": " + t);
+  if (LOG.length > 40) LOG.shift();
+}
+addEventListener("error", (e) => logEvent("error", (e.message || "error") + (e.lineno ? " (línea " + e.lineno + ")" : "")));
+addEventListener("unhandledrejection", (e) => logEvent("error", (e.reason && e.reason.message) || e.reason));
+for (const k of ["warn", "error"]) { const f = console[k].bind(console); console[k] = (...a) => { logEvent(k === "warn" ? "advertencia" : "error", a.map((x) => (x && x.message) || x).join(" ")); f(...a); }; }
 
 /* ---------------- Imágenes ---------------- */
 function toCanvas(src, w, h, maxSide = MAX_SIDE) {
@@ -1097,6 +1154,8 @@ function renderViews() {
   $("#nudge-row").hidden = one || !!S.depth;
   $("#exp-gif").disabled = $("#exp-vid").disabled = one;
   $("#exp-vid").hidden = S.mode === "anaglyph";
+  $("#exp-webp").hidden = !WEBP_OK || S.mode === "anaglyph"; $("#exp-webp").disabled = one;
+  $("#vid-len-row").hidden = S.mode === "anaglyph";
   $("#exp-gif").textContent = S.mode === "anaglyph" ? "Guardar JPG" : "Guardar GIF";
   $("#edit-hint").hidden = one;
 }
@@ -1378,7 +1437,7 @@ async function buildVideo() {
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise((r) => (rec.onstop = r));
   const seq = sequence();
-  const loops = Math.max(2, Math.ceil(6000 / (seq.length * S.speed))); // ~6 s: bueno para historias y reels
+  const loops = Math.max(2, Math.ceil(((S.videoSecs || 6) * 1000) / (seq.length * S.speed))); // ciclos completos: el bucle no salta
   setStatus("Grabando video…");
   rec.start();
   for (let l = 0; l < loops; l++) for (const i of seq) { ctx.drawImage(canv[i], 0, 0); await sleep(S.speed); }
@@ -1387,7 +1446,51 @@ async function buildVideo() {
   const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
   return { blob: new Blob(chunks, { type: mime.split(";")[0] }), name: `paralaje-${stamp()}.${ext}` };
 }
-const EXPORT_BTNS = ["#exp-gif", "#exp-vid", "#share"];
+document.querySelectorAll("#seg-vidlen button").forEach((b) => b.addEventListener("click", () => {
+  S.videoSecs = Number(b.dataset.s); S.shared = null; updateShareLabel();
+  document.querySelectorAll("#seg-vidlen button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+}));
+/* ---- WebP animado: más liviano que el GIF y con todos los colores. Safari no sabe crear WebP, así que en iPhone no aparece. ---- */
+const WEBP_OK = (() => { try { const c = document.createElement("canvas"); c.width = c.height = 2; return c.toDataURL("image/webp").startsWith("data:image/webp"); } catch (e) { return false; } })();
+async function buildWebp() {
+  setStatus("Preparando el WebP animado…"); await sleep(10);
+  const canv = exportCanvases(GIF_SIDE, false), w = canv[0].width, h = canv[0].height;
+  const runs = []; // vistas seguidas iguales (pausa en las puntas) se juntan en un solo cuadro más largo
+  for (const i of sequence()) { if (runs.length && runs[runs.length - 1].i === i) runs[runs.length - 1].ms += S.speed; else runs.push({ i, ms: S.speed }); }
+  const enc = new TextEncoder(), u24 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255];
+  const chunk = (type, data) => {
+    const out = new Uint8Array(8 + data.length + (data.length & 1));
+    out.set(enc.encode(type), 0); new DataView(out.buffer).setUint32(4, data.length, true); out.set(data, 8);
+    return out;
+  };
+  const cache = new Map();
+  const frameData = async (i) => { // los trozos de imagen (VP8/VP8L/ALPH) del WebP que crea el navegador para esa vista
+    if (cache.has(i)) return cache.get(i);
+    const blob = await new Promise((r) => canv[i].toBlob(r, "image/webp", 0.85)), b = new Uint8Array(await blob.arrayBuffer());
+    const keep = []; let off = 12;
+    while (off + 8 <= b.length) {
+      const t = String.fromCharCode(b[off], b[off + 1], b[off + 2], b[off + 3]), n = new DataView(b.buffer, b.byteOffset + off + 4, 4).getUint32(0, true), end = off + 8 + n + (n & 1);
+      if (t === "ALPH" || t === "VP8 " || t === "VP8L") keep.push(b.subarray(off, end));
+      off = end;
+    }
+    const d = new Uint8Array(keep.reduce((a, k) => a + k.length, 0)); let p = 0;
+    for (const k of keep) { d.set(k, p); p += k.length; }
+    cache.set(i, d); return d;
+  };
+  const vp8x = new Uint8Array(10); vp8x[0] = 0x02 | 0x10; vp8x.set(u24(w - 1), 4); vp8x.set(u24(h - 1), 7); // animación (+ canal alfa)
+  const parts = [chunk("VP8X", vp8x), chunk("ANIM", new Uint8Array([0, 0, 0, 0, 0, 0]))]; // fondo transparente, bucle infinito
+  for (const r of runs) {
+    const d = await frameData(r.i), body = new Uint8Array(16 + d.length);
+    body.set(u24(0), 0); body.set(u24(0), 3); body.set(u24(w - 1), 6); body.set(u24(h - 1), 9); body.set(u24(Math.min(0xffffff, r.ms)), 12);
+    body[15] = 0x02; // sin mezclar con el cuadro anterior
+    body.set(d, 16); parts.push(chunk("ANMF", body));
+  }
+  canv.forEach(releaseCanvas);
+  const hdr = new Uint8Array(12); hdr.set(enc.encode("RIFF"), 0); new DataView(hdr.buffer).setUint32(4, 4 + parts.reduce((a, q) => a + q.length, 0), true); hdr.set(enc.encode("WEBP"), 8);
+  return { blob: new Blob([hdr, ...parts], { type: "image/webp" }), name: `paralaje-${stamp()}.webp` };
+}
+$("#exp-webp").addEventListener("click", () => guarded(async () => { const r = await buildWebp(); await saveBlob(r.blob, r.name); }));
+const EXPORT_BTNS = ["#exp-gif", "#exp-vid", "#exp-webp", "#share"];
 async function guarded(fn) {
   if (S.busy || S.frames.length < 2) return;
   S.busy = true; EXPORT_BTNS.forEach((s) => ($(s).disabled = true));
@@ -1515,7 +1618,11 @@ function rawImageToFloat(img, channel, w, h) {
 async function estimatePerson(src) {
   setStatus("Recortando a la persona…");
   const img0 = rgbOf(src);
-  const img = await ai("person", { img: img0, hq: S.hq }, [img0.data.buffer]);
+  const iosFine = fineOnIOS();
+  if (iosFine) { try { localStorage.setItem("paralaje-fino-intento", "1"); } catch (e) { /* sin almacenamiento */ } }
+  let img;
+  try { img = await ai("person", { img: img0, hq: S.hq, iosFine }, [img0.data.buffer]); }
+  finally { if (iosFine) { try { localStorage.removeItem("paralaje-fino-intento"); } catch (e) { /* sin almacenamiento */ } } }
   const M = rawImageToFloat(img, (img.channels || 1) === 4 ? 3 : 0, src.width, src.height);
   let on = 0; for (let i = 0; i < M.length; i++) if (M[i] > 0.5) on++;
   const frac = on / M.length;
@@ -1603,6 +1710,74 @@ async function inpaint(src, hole) {
   for (let i = 0; i < N; i++) { rgba[i * 4] = d[i]; rgba[i * 4 + 1] = d[N + i]; rgba[i * 4 + 2] = d[2 * N + i]; rgba[i * 4 + 3] = 255; }
   return rgba;
 }
+/* ---- Relleno en la nube (opcional): FLUX.2 [klein] en Workers AI, vía /api/rellenar ----
+   Se manda la zona alrededor de la persona con el hueco pintado de gris; de lo que vuelve se usan solo los píxeles del
+   hueco (con borde difuminado y el color emparejado con la foto). Si falla, se usa el relleno del teléfono. */
+const cloudFillOn = () => { try { return localStorage.getItem("paralaje-relleno-nube") === "1"; } catch (e) { return false; } };
+async function cloudInpaint(src, hole) {
+  if (!cloudFillOn() || window.claude) return null;
+  const key = claudeKey();
+  if (!key) { S.cloudNote = "(Relleno en la nube: falta la contraseña de Paralaje; se usó el del teléfono.)"; return null; }
+  const w = src.width, h = src.height;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (hole[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  // Zona con contexto alrededor del hueco (al menos 35 % más por lado), recortada a la foto.
+  const mx = Math.round((x1 - x0) * 0.35 + w * 0.05), my = Math.round((y1 - y0) * 0.35 + h * 0.05);
+  x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(w - 1, x1 + mx); y1 = Math.min(h - 1, y1 + my);
+  const rw = x1 - x0 + 1, rh = y1 - y0 + 1, k = Math.min(1, 768 / Math.max(rw, rh));
+  const cw = Math.max(256, Math.round((rw * k) / 16) * 16), ch = Math.max(256, Math.round((rh * k) / 16) * 16);
+  const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(src, x0, y0, rw, rh, 0, 0, cw, ch);
+  const im = g.getImageData(0, 0, cw, ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const sx = Math.min(w - 1, x0 + Math.floor((x * rw) / cw)), sy = Math.min(h - 1, y0 + Math.floor((y * rh) / ch));
+    if (hole[sy * w + sx]) { const j = (y * cw + x) * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 128; }
+  }
+  g.putImageData(im, 0, 0);
+  const b64 = c.toDataURL("image/jpeg", 0.9).split(",")[1];
+  setStatus("Rellenando el fondo en la nube…");
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch("/api/rellenar", { method: "POST", headers: { "content-type": "application/json", "x-paralaje-clave": key }, body: JSON.stringify({ image: b64, width: cw, height: ch }), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.image) { S.cloudNote = "(Relleno en la nube: " + (j.error || "error " + r.status) + " Se usó el del teléfono.)"; return null; }
+    const img = new Image(); img.src = "data:image/png;base64," + j.image; await img.decode();
+    // El resultado, de vuelta al tamaño de la zona.
+    const z = document.createElement("canvas"); z.width = rw; z.height = rh;
+    const zg = z.getContext("2d", { willReadFrequently: true }); zg.drawImage(img, 0, 0, rw, rh);
+    const fill = zg.getImageData(0, 0, rw, rh).data;
+    releaseCanvas(z); releaseCanvas(c);
+    const orig = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, out = new Uint8ClampedArray(orig);
+    // Borde difuminado hacia afuera del hueco y corrección del tono (diferencia media en un anillo alrededor).
+    const H = new Float32Array(w * h); for (let i = 0; i < H.length; i++) H[i] = hole[i] ? 1 : 0;
+    const rad = Math.max(2, Math.round(Math.max(w, h) / 300)), near = boxSum(H, w, h, rad), one = boxSum(new Float32Array(w * h).fill(1), w, h, rad);
+    let dr = 0, dg = 0, db = 0, nr = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * w + x; if (hole[i] || near[i] <= 0) continue;
+      const f = ((y - y0) * rw + (x - x0)) * 4; dr += orig[i * 4] - fill[f]; dg += orig[i * 4 + 1] - fill[f + 1]; db += orig[i * 4 + 2] - fill[f + 2]; nr++;
+    }
+    const lim = (v) => Math.max(-25, Math.min(25, v)); // solo emparejar tonos parecidos, no rehacer colores
+    if (nr) { dr = lim(dr / nr); dg = lim(dg / nr); db = lim(db / nr); }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * w + x, a = Math.min(1, (2 * near[i]) / one[i]);
+      if (a <= 0) continue;
+      const f = ((y - y0) * rw + (x - x0)) * 4, o = i * 4;
+      out[o] = orig[o] * (1 - a) + (fill[f] + dr) * a; out[o + 1] = orig[o + 1] * (1 - a) + (fill[f + 1] + dg) * a; out[o + 2] = orig[o + 2] * (1 - a) + (fill[f + 2] + db) * a;
+    }
+    S.cloudNote = "Fondo rellenado en la nube" + (j.limite ? ` (${j.usadas} de ${j.limite} hoy).` : ".");
+    return out;
+  } catch (e) {
+    S.cloudNote = "(El relleno en la nube no respondió; se usó el del teléfono.)";
+    return null;
+  } finally { clearTimeout(timer); }
+}
+$("#cloud-fill").addEventListener("change", (e) => {
+  try { localStorage.setItem("paralaje-relleno-nube", e.target.checked ? "1" : "0"); } catch (err) { /* sin almacenamiento */ }
+  $("#claude-key-row").hidden = !(e.target.checked || $("#use-claude").checked);
+  setStatus(e.target.checked ? (claudeKey() ? "El fondo detrás de la persona se rellenará en la nube." : "Escribe la contraseña de Paralaje para rellenar en la nube.") : "Relleno del fondo en el teléfono.", "ok");
+});
 const PERSON_RELIEF = 0.7; // parte del relieve propio de la persona que se conserva
 // Profundidad de la persona (con el mismo relieve que en refineWithPerson).
 function computeDfg(d) {
@@ -1618,7 +1793,7 @@ async function buildBackgroundLayer(d) {
   const grow = boxSum(seed, w, h, Math.max(3, Math.round(0.02 * big))); // incluye el halo y los pelos sueltos
   const hole = new Uint8Array(n);
   for (let i = 0; i < n; i++) hole[i] = grow[i] > 0 ? 1 : 0;
-  d.bgPix = await inpaint(d.src, hole);
+  d.bgPix = (await cloudInpaint(d.src, hole)) || (await inpaint(d.src, hole));
   // Profundidad del fondo dentro del hueco: promedio del fondo cercano (radio creciente si el hueco es grande).
   const Wt = new Float32Array(n), DW = new Float32Array(n);
   let gS = 0, gN = 0;
@@ -2093,7 +2268,7 @@ async function makeDepth3D(input, opts = {}) {
     S.personCheck = null;
     if (M) { S.personCheck = looksLikePerson(M, raw, src.width, src.height); if (!S.personCheck.ok) M = null; }
     // Decisiones con Claude (si está activado): mira la foto y corrige lo que las reglas automáticas no ven.
-    S.claudeNote = "";
+    S.claudeNote = ""; S.cloudNote = "";
     const dec = await askClaude(src, raw, M0, ip);
     if (dec) {
       if (dec.recorte_persona_valido && M0 && !M) M = M0;  // Claude ve una persona que la regla automática descartó
@@ -2157,6 +2332,9 @@ async function makeDepth3D(input, opts = {}) {
     else if (opts.note) $("#status").textContent += " " + opts.note;
     if (dec && Object.prototype.hasOwnProperty.call(LOOKS, dec.pelicula) && dec.pelicula !== S.look) { const lk = $("#look"); lk.value = dec.pelicula; lk.dispatchEvent(new Event("change")); }
     if (S.claudeNote) $("#status").textContent += " " + S.claudeNote;
+    if (S.cloudNote) $("#status").textContent += " " + S.cloudNote;
+    if (!ip && depthRange(depth) < 0.15) { const t = "Consejo: el fondo está muy cerca; aléjate de la pared (o acerca el teléfono al sujeto) para que el 3D se note más."; $("#status").textContent += " " + t; logEvent("consejo", t); }
+    if (dec) await reviewWithClaude(dec);
   } catch (err) {
     console.error(err);
     const where = /claude\.ai|claudeusercontent/.test(location.hostname) || window.claude ? " Esta versión no puede descargar la IA: abre https://paralaje.pages.dev." : " Revisa la conexión a internet e intenta de nuevo.";
@@ -2167,6 +2345,7 @@ async function makeDepth3D(input, opts = {}) {
 }
 /* ---------------- Decisiones con Claude (función /api/decidir en Cloudflare) ---------------- */
 const claudeOn = () => { try { return localStorage.getItem("paralaje-claude") === "1"; } catch (e) { return false; } };
+const claudeReview = () => { try { return localStorage.getItem("paralaje-claude-revisar") !== "0"; } catch (e) { return true; } };
 const claudeKey = () => { try { return localStorage.getItem("paralaje-claude-clave") || ""; } catch (e) { return ""; } };
 // Le manda a Claude la foto en chico y lo que la app ya sabe. Devuelve su decisión, o null (y deja el motivo en S.claudeNote).
 async function askClaude(src, raw, M0, ip) {
@@ -2191,12 +2370,61 @@ async function askClaude(src, raw, M0, ip) {
     const r = await fetch("/api/decidir", { method: "POST", headers: { "content-type": "application/json", "x-paralaje-clave": key }, body: JSON.stringify({ image: b64, contexto }), signal: ctl.signal });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.decision) { S.claudeNote = "(Claude: " + (j.error || "error " + r.status) + " Se usaron los ajustes automáticos.)"; return null; }
-    S.claudeNote = "Claude: " + j.decision.explicacion + (j.limite ? ` (${j.usadas} de ${j.limite} fotos con Claude hoy.)` : "");
+    S.claudeNote = "Claude: " + j.decision.explicacion + (j.limite ? ` (${j.usadas} de ${j.limite} consultas a Claude hoy.)` : "");
     return j.decision;
   } catch (e) {
     S.claudeNote = "(Claude no respondió a tiempo; se usaron los ajustes automáticos.)";
     return null;
   } finally { clearTimeout(timer); }
+}
+// Claude revisa el 3D ya creado (las dos vistas de los extremos) y la app corrige una sola vez: relieve o quitar el
+// recorte de persona. El aviso final suma lo que dijo.
+async function reviewWithClaude(dec) {
+  if (!claudeOn() || !claudeReview() || window.claude || !S.depth || S.frames.length < 2) return;
+  const key = claudeKey(), d = S.depth, n = S.frames.length;
+  if (!key) return;
+  // Vistas de los extremos: la más a la izquierda y la más a la derecha del recorrido de la cámara.
+  let a = 0, b = n - 1;
+  if (d.cs && d.cs.length === n) {
+    const xs = d.cs.map((c) => c[0]);
+    if (Math.max(...xs) - Math.min(...xs) > 1e-6) { a = xs.indexOf(Math.min(...xs)); b = xs.indexOf(Math.max(...xs)); } else b = Math.floor(n / 2);
+  }
+  const shot = (i) => {
+    const w = 512, h = Math.round((512 * S.crop.h) / S.crop.w), c = document.createElement("canvas"); c.width = w; c.height = h;
+    drawFrame(c.getContext("2d"), i, w, h);
+    const u = c.toDataURL("image/jpeg", 0.85).split(",")[1]; releaseCanvas(c); return u;
+  };
+  const base = $("#status").textContent;
+  setStatus("Claude está revisando el resultado…");
+  const contexto = [
+    `Relieve actual: ${$("#strength").value} %.`,
+    `Movimiento: ${d.motion}.`,
+    `Recorte de persona: ${d.M && $("#use-person").checked ? "activo" : "no"}. Fondo rellenado con IA: ${d.bgPix ? "sí" : "no"}.`,
+    `Sujeto según la primera consulta: ${dec.sujeto.tipo} (${dec.sujeto.descripcion}); fondo ${dec.fondo}.`,
+  ].join("\n");
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+  let note;
+  try {
+    const r = await fetch("/api/revisar", { method: "POST", headers: { "content-type": "application/json", "x-paralaje-clave": key }, body: JSON.stringify({ imagenes: [shot(a), shot(b)], contexto }), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.revision) note = "(Revisión de Claude: " + (j.error || "error " + r.status) + ")";
+    else {
+      const rv = j.revision, uso = j.limite ? ` (${j.usadas} de ${j.limite} consultas hoy.)` : "";
+      let changed = false;
+      if (rv.veredicto === "ajustar") {
+        if (rv.quitar_recorte && d.M && $("#use-person").checked) {
+          $("#use-person").checked = false; d.D = finalDepth(d); d.view = null; d.focus = computeFocus(d); changed = true;
+        }
+        const cur = Number($("#strength").value), nv = Math.min(8, Math.max(2, Math.round(rv.relieve * 2) / 2));
+        if (Math.abs(nv - cur) >= 0.5) { $("#strength").value = String(nv); $("#strength-out").textContent = String(nv).replace(".", ",") + " %"; changed = true; }
+        if (changed) { setStatus("Aplicando la corrección de Claude…"); await sleep(20); swapFrames(buildDepthFrames()); align(); refresh(); }
+      }
+      note = (rv.veredicto === "bien" || !changed ? "Revisión de Claude: " : "Claude corrigió: ") + rv.explicacion + uso;
+    }
+  } catch (e) {
+    note = "(Claude no alcanzó a revisar el resultado.)";
+  } finally { clearTimeout(timer); }
+  setStatus(base + " " + note, "ok");
 }
 // Recorta solo el sujeto que indicó Claude (mascota u objeto) con SlimSAM, tocando ese punto. null si no resulta.
 async function autoSubjectMask(src, sujeto) {
@@ -2215,8 +2443,12 @@ async function autoSubjectMask(src, sujeto) {
 }
 $("#use-claude").addEventListener("change", (e) => {
   try { localStorage.setItem("paralaje-claude", e.target.checked ? "1" : "0"); } catch (err) { /* sin almacenamiento */ }
-  $("#claude-key-row").hidden = !e.target.checked;
+  $("#claude-key-row").hidden = !(e.target.checked || $("#cloud-fill").checked);
+  $("#claude-review-row").hidden = !e.target.checked;
   setStatus(e.target.checked ? (claudeKey() ? "Claude decidirá los ajustes en las próximas fotos." : "Escribe la contraseña de Paralaje para usar a Claude.") : "Ajustes automáticos, sin Claude.", "ok");
+});
+$("#claude-review").addEventListener("change", (e) => {
+  try { localStorage.setItem("paralaje-claude-revisar", e.target.checked ? "1" : "0"); } catch (err) { /* sin almacenamiento */ }
 });
 $("#claude-key-save").addEventListener("click", () => {
   const v = $("#claude-key").value.trim();
@@ -2263,6 +2495,20 @@ $("#use-inpaint").addEventListener("change", async () => {
   align(); refresh();
   setStatus($("#use-inpaint").checked ? "Fondo rellenado con IA detrás de la persona." : "Relleno con IA desactivado: los bordes se completan copiando el fondo vecino.", "ok");
   S.busy = false;
+});
+$("#file-batch").addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!files.length || S.busy) return;
+  let ok = 0;
+  for (let k = 0; k < files.length; k++) {
+    try {
+      const r = await readIphoneDepth(files[k]);
+      await makeDepth3D(await loadFile(files[k]), { ...(r || {}), note: `Foto ${k + 1} de ${files.length}.` });
+      if (S.depth && S.frames.length > 1 && (await saveToGallery())) ok++;
+    } catch (err) { logEvent("error", `lote, foto ${k + 1}: ${err && err.message}`); }
+  }
+  setStatus(`Listo el lote: ${ok} de ${files.length} fotos 3D guardadas en la Galería. La última quedó abierta aquí.`, ok ? "ok" : "err");
 });
 document.querySelectorAll(".file-one").forEach((inp) => inp.addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0];
@@ -2498,8 +2744,11 @@ function updateCapUI() {
   $("#cap-hint-1").hidden = !single;
   $("#quality-row-cap").hidden = !single;
   $("#claude-row").hidden = !!window.claude; // en claude.ai no hay servidor para consultar a Claude
-  $("#claude-key-row").hidden = !!window.claude || !$("#use-claude").checked;
+  $("#cloud-fill-row").hidden = !!window.claude;
+  $("#claude-key-row").hidden = !!window.claude || !($("#use-claude").checked || $("#cloud-fill").checked);
+  $("#claude-review-row").hidden = !!window.claude || !$("#use-claude").checked;
   $("#cap-hint-v").hidden = !vid;
+  $("#auto-smooth-row").hidden = !vid;
   $("#cap-hint-n").hidden = single || vid;
   const ghost = $("#ghost");
   if (k > 0 && camOk) { ghost.src = S.captures[k - 1].thumb; ghost.hidden = false; } else ghost.hidden = true;
@@ -2829,8 +3078,9 @@ let dbConn = null;
 function idb() {
   if (dbConn) return Promise.resolve(dbConn);
   return new Promise((res, rej) => {
-    const r = indexedDB.open("paralaje", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("trabajos", { keyPath: "id" });
+    // Versión 2: si la base existía sin su tabla (quedó a medio crear), se vuelve a crear en vez de fallar al guardar.
+    const r = indexedDB.open("paralaje", 2);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("trabajos")) r.result.createObjectStore("trabajos", { keyPath: "id" }); };
     r.onsuccess = () => res((dbConn = r.result));
     r.onerror = () => rej(r.error);
   });
@@ -2865,7 +3115,8 @@ function applySettings(s) {
   $("#use-person").checked = s.usePerson; $("#use-inpaint").checked = s.useInpaint;
   setMode(s.mode);
 }
-$("#save-gal").addEventListener("click", () => guarded(async () => {
+$("#save-gal").addEventListener("click", () => guarded(saveToGallery));
+async function saveToGallery() {
   setStatus("Guardando en la galería…"); await sleep(10);
   const lay = layoutFor(360, false, S.border), tc = document.createElement("canvas"); tc.width = lay.W; tc.height = lay.H;
   paint(tc.getContext("2d", { willReadFrequently: true }), 0, lay);
@@ -2882,9 +3133,9 @@ $("#save-gal").addEventListener("click", () => guarded(async () => {
   } else {
     Object.assign(item, { kind: "multi", frames: await Promise.all(S.frames.map((f) => toBlob(f))), offsets: S.offsets });
   }
-  try { await dbOp("readwrite", (st) => st.put(item)); setStatus("Guardado en la galería de este teléfono.", "ok"); }
-  catch (err) { setStatus("No se pudo guardar (¿falta espacio?): " + (err && err.message), "err"); }
-}));
+  try { await dbOp("readwrite", (st) => st.put(item)); setStatus("Guardado en la galería de este teléfono.", "ok"); return true; }
+  catch (err) { setStatus("No se pudo guardar (¿falta espacio?): " + (err && err.message), "err"); return false; }
+}
 async function openFromGallery(id) {
   if (S.busy) return;
   S.busy = true;
@@ -2971,6 +3222,7 @@ function chooseFrames(list, n = 6) {
     pos.push({ x: pos[i - 1].x + m.dx, y: pos[i - 1].y + m.dy });
   }
   const xs = pos.map((p) => p.x), lo = Math.min(...xs), hi = Math.max(...xs), span = hi - lo;
+  chooseFrames.info = { span: span / W, sharp: 1 };
   if (span < W * 0.02) return null;
   const dir = xs[xs.length - 1] >= xs[0] ? 1 : -1, a = lo + span * 0.04, b = hi - span * 0.04, step = (b - a) / (n - 1);
   const ys = pos.map((p) => p.y).sort((u, v) => u - v), yMed = ys[ys.length >> 1];
@@ -2988,6 +3240,8 @@ function chooseFrames(list, n = 6) {
     if (best < 0) return null; // la mano volvió atrás o saltó: no hay un cuadro para ese paso
     picked.push(best);
   }
+  const sm = Math.max(...sharp) || 1;
+  chooseFrames.info.sharp = picked.reduce((acc, i) => acc + sharp[i] / sm, 0) / picked.length; // 1 = tan nítidos como el mejor
   return picked;
 }
 /* ---- Estabilización: endereza el giro de la mano (rotación en el plano) entre vistas reales ----
@@ -3057,15 +3311,31 @@ function setRealFrames(frames, okMsg) {
   } else setStatus(okMsg + rot, "ok");
   $("#smooth-ai").hidden = S.frames.length < 3;
 }
-function useVideoFrames(frames) {
+async function useVideoFrames(frames, tips = []) {
   showTab("edit");
   setRealFrames(frames, "Listo: 6 cuadros reales del recorrido. Toca el sujeto para dejarlo quieto.");
+  const enough = parallaxLevel() >= 3;
+  if (enough && autoSmooth() && S.frames.length >= 3) await guarded(smoothWithAI);
+  const all = [...tips], info = chooseFrames.info;
+  if (info && enough) {
+    if (info.span > 0.35) all.push("te moviste bastante; con 5–10 cm de recorrido basta");
+    if (info.sharp < 0.75) all.push("algunos cuadros salieron movidos: desliza un poco más lento o con más luz");
+  }
+  if (all.length) { $("#status").textContent += " Consejo: " + all.join("; ") + "."; logEvent("consejo", all.join("; ")); }
 }
 async function recordSlide() {
   if (S.busy) { $("#hud-hint").textContent = "Espera, todavía está procesando…"; return; }
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   S.busy = true; $("#shutter").disabled = true;
   const list = [], t0 = performance.now();
+  // Cuánto gira el teléfono mientras se desliza: rotationRate en °/s, integrado. gamma: giro hacia los lados
+  // (paneo, con el teléfono vertical); alpha: giro en el plano de la foto.
+  const turn = { pan: 0, roll: 0, last: 0 }, onMotion = (e) => {
+    const r = e.rotationRate, now = performance.now();
+    if (r && turn.last) { const dt = (now - turn.last) / 1000; turn.pan += (r.gamma || 0) * dt; turn.roll += (r.alpha || 0) * dt; }
+    turn.last = now;
+  };
+  window.addEventListener("devicemotion", onMotion);
   $("#hud-hint").textContent = "¡Desliza a la derecha →!";
   await sleep(150);
   while (performance.now() - t0 < 1300) {
@@ -3073,19 +3343,23 @@ async function recordSlide() {
     if (S.facing === "user") { const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const g = m.getContext("2d", { willReadFrequently: true }); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); list.push(m); } else list.push(c);
     await sleep(60);
   }
+  window.removeEventListener("devicemotion", onMotion);
   $("#shutter").disabled = false; S.busy = false;
   updateCapUI();
+  const tips = [];
+  if (Math.abs(turn.pan) > 6) tips.push(`giraste el teléfono ${Math.round(Math.abs(turn.pan))}° en vez de deslizarlo: muévelo de lado sin girarlo`);
+  else if (Math.abs(turn.roll) > 4) tips.push(`el teléfono se inclinó ${Math.round(Math.abs(turn.roll))}°: mantenlo derecho`);
   if (list.length < 2 || frozen(list[0], list[list.length - 1])) {
     // Cuadros idénticos (ni siquiera el ruido del sensor cambió): la imagen estaba congelada, no fue la mano.
     for (const c of list) releaseCanvas(c);
     const msg = "La cámara se congeló y se reinició: toca y desliza otra vez";
-    $("#hud-hint").textContent = msg;
+    $("#hud-hint").textContent = msg; logEvent("aviso", msg);
     stopCam(); startCam().then(() => { $("#hud-hint").textContent = msg; });
     return;
   }
   const idx = chooseFrames(list), picked = idx ? idx.map((i) => list[i]) : pickFrames(list);
   for (const c of list) if (!picked.includes(c)) releaseCanvas(c);
-  useVideoFrames(picked);
+  useVideoFrames(picked, tips);
 }
 // ¿Dos cuadros exactamente iguales? Una cámara viva siempre cambia un poco (ruido del sensor, la mano).
 function frozen(a, b) {
@@ -3172,7 +3446,10 @@ function fitShift(fa, Da, fb, offA, offB, zA) {
   for (let k = best - lim / 20; k <= best + lim / 20; k += lim / 100) { const c = cost(k); if (c < bc) { bc = c; best = k; } }
   return best;
 }
-$("#smooth-ai").addEventListener("click", () => guarded(async () => {
+const autoSmooth = () => { try { return localStorage.getItem("paralaje-suavizar") !== "0"; } catch (e) { return true; } };
+$("#auto-smooth").addEventListener("change", (e) => { try { localStorage.setItem("paralaje-suavizar", e.target.checked ? "1" : "0"); } catch (err) { /* sin almacenamiento */ } });
+$("#smooth-ai").addEventListener("click", () => guarded(smoothWithAI));
+async function smoothWithAI() {
   const F = S.frames.slice(), O = S.offsets.map((o) => ({ ...o })), anchor = S.anchor, n = F.length;
   const D = [];
   for (let i = 0; i < n; i++) { setStatus(`Calculando la profundidad de la vista ${i + 1} de ${n}…`); D.push(await estimateDepth(F[i])); }
@@ -3196,7 +3473,7 @@ $("#smooth-ai").addEventListener("click", () => guarded(async () => {
   setFrames(outF, { anchor });
   setSpeed(60);
   setStatus(`Listo: ${n} vistas reales + ${outF.length - n} intermedias. El movimiento es más suave y el fondo sigue siendo real.`, "ok");
-}));
+}
 
 /* ---------------- Errores a la vista ---------------- */
 // Cualquier error inesperado se muestra abajo, en vez de dejar la pantalla pegada o en negro sin explicación.
@@ -3221,8 +3498,39 @@ updateCapUI();
 updateFlipUI();
 updateQualityUI();
 $("#use-claude").checked = claudeOn();
+$("#cloud-fill").checked = cloudFillOn();
+$("#auto-smooth").checked = autoSmooth();
+$("#claude-review").checked = claudeReview();
 if (claudeKey()) $("#claude-key").placeholder = "Guardada";
 updateCapUI();
 $("#motion-dolly").hidden = !glOk(); // el dolly solo existe con la tarjeta gráfica
+// Resumen técnico para «Informar un problema». No incluye fotos, contraseñas ni la clave de Claude.
+function informe() {
+  const d = S.depth, mm = (q) => { try { return matchMedia(q).matches; } catch (e) { return false; } };
+  return [
+    `Informe de Paralaje (${APP_VERSION}) · ${new Date().toLocaleString("es-CL")}`,
+    "Navegador: " + navigator.userAgent,
+    `Pantalla ${screen.width}×${screen.height} a ${devicePixelRatio}x · memoria ${navigator.deviceMemory || "?"} GB · iOS ${IS_IOS} · modo poca memoria ${!!LOW_MEM}`,
+    `WebGL2 ${glOk()} · WebGPU ${!!navigator.gpu} · instalada como app ${mm("(display-mode: standalone)") || !!navigator.standalone}`,
+    `Captura: modo ${S.nTarget} · cámara ${S.facing} · encendida ${!!stream}`,
+    `Edición: ${S.frames.length} vistas · ${d ? "IA, movimiento " + d.motion + (d.measured ? ", profundidad del iPhone" : "") + (d.M ? ", con recorte" : "") : "vistas reales" + (S.realMotion ? ", " + S.realMotion : "")} · modo ${S.mode} · película ${S.look} · ${S.speed} ms`,
+    `Claude ${claudeOn() ? "activado" : "apagado"} · calidad IA ${S.hq ? "alta" : "rápida"}`,
+    "Últimos avisos y errores:",
+    ...(LOG.length ? LOG.slice(-25) : ["(ninguno)"]),
+  ].join("\n");
+}
+$("#report-btn").addEventListener("click", async () => {
+  const text = informe(), b = $("#report-btn");
+  try {
+    if (navigator.share) await navigator.share({ title: "Informe de Paralaje", text });
+    else { await navigator.clipboard.writeText(text); b.textContent = "Copiado ✓"; setTimeout(() => (b.textContent = "Informar un problema"), 2500); }
+  } catch (err) {
+    if (err && err.name === "AbortError") return; // cerró el menú de compartir
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copiado ✓"; setTimeout(() => (b.textContent = "Informar un problema"), 2500); }
+    catch (e) { window.prompt("Copia este informe:", text); }
+  }
+});
+// Pruebas automáticas (carpeta pruebas/): con ?pruebas en la dirección se exponen funciones internas. No hay datos privados.
+if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
 })();
 </script>

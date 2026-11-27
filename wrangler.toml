@@ -9,5 +9,10 @@ compatibility_date = "2026-11-01"
 binding = "LIMITE"
 id = "80f49861d85a40fd8e721c156d123e8c"
 
+# Workers AI: relleno del fondo en la nube (opcional, /api/rellenar).
+[ai]
+binding = "AI"
+
 [vars]
 LIMITE_DIARIO = "10" # fotos con Claude por día; cambiarlo aquí y volver a publicar
+LIMITE_RELLENO = "30" # rellenos en la nube por día
