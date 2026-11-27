@@ -166,7 +166,31 @@
     localStorage.setItem('paralaje-suavizar', '1');
     const { frames } = makeScene(99, false);
     await P.useVideoFrames(P.chooseFrames(frames).map((i) => frames[i]));
+    // Mientras se suaviza en segundo plano, los botones de movimiento tienen que responder al tiro.
+    const pressed = () => [...document.querySelectorAll('#seg-motion button')].find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.motion;
+    const enCurso = P.smoothBusy();
+    await P.setMotion('wiggle');
+    check('Video: Wiggle responde mientras se suaviza', enCurso && pressed() === 'wiggle' && !S.busy, `suavizando: ${enCurso}`);
+    await until(() => !P.smoothBusy(), 120000);
     check('Video: se suaviza solo con IA', S.frames.length === 16 && /intermedias/.test(status()), `${S.frames.length} vistas`);
+    check('Video: el suavizado respeta el Wiggle elegido', pressed() === 'wiggle' && new Set(P.sequence()).size === 4, P.sequence().join(','));
+    // Una foto nueva cancela el suavizado en curso (no se aplica encima del 3D nuevo).
+    P.useVideoFrames(P.chooseFrames(frames).map((i) => frames[i]));
+    const corriendo = P.smoothBusy();
+    await P.makeDepth3D(makeScene(5, false).frames[9]);
+    await wait(3000);
+    check('Foto nueva cancela el suavizado del video', corriendo && !P.smoothBusy() && S.depth && !/intermedias/.test(status()), status().slice(0, 50));
+    // El caso de Felipe: con el suavizado automático, grabar un video y en seguida otro (antes decía «procesando» y no pasaba nada).
+    if (window.__cam) {
+      $('[data-n="v"]').click();
+      P.showTab('cap'); await wait(900);
+      $('#shutter').click(); await wait(2900);
+      const primero = !$('#view-edit').hidden && P.smoothBusy();
+      P.showTab('cap'); await wait(900);
+      $('#shutter').click(); await wait(2900);
+      check('Segundo video mientras se suaviza el primero', primero && !$('#view-edit').hidden && /6 cuadros reales|Suavizando/.test(status()) && S.frames.length >= 6 && !/procesando/.test($('#hud-hint').textContent), `${status().slice(0, 45)} | ${$('#hud-hint').textContent}`);
+      await until(() => !P.smoothBusy(), 120000);
+    }
     // 10) Lote: dos fotos con IA, guardadas en la galería sin tocar nada más.
     const contar = () => new Promise((res) => {
       const q = indexedDB.open('paralaje', 2); // misma versión que la app; si no existe la tabla, la crea igual que ella

@@ -683,7 +683,7 @@ function setStatus(text, kind) {
   if (text) logEvent(kind === "err" ? "aviso (error)" : "aviso", text);
 }
 /* ---- Registro para «Informar un problema»: últimos avisos y errores, sin fotos ni contraseñas ---- */
-const APP_VERSION = "paralaje-v12";
+const APP_VERSION = "paralaje-v13";
 const LOG = [];
 function logEvent(kind, text) {
   const t = String(text).slice(0, 300), last = LOG[LOG.length - 1];
@@ -1490,9 +1490,15 @@ async function buildWebp() {
   return { blob: new Blob([hdr, ...parts], { type: "image/webp" }), name: `paralaje-${stamp()}.webp` };
 }
 $("#exp-webp").addEventListener("click", () => guarded(async () => { const r = await buildWebp(); await saveBlob(r.blob, r.name); }));
+// Si la app está ocupada, lo dice en vez de ignorar el toque en silencio.
+function busyNotice() {
+  const el = $("#status"), t = el.textContent.replace(/^Espera, todavía estoy terminando lo anterior\. ?/, "");
+  setStatus("Espera, todavía estoy terminando lo anterior. " + t);
+}
 const EXPORT_BTNS = ["#exp-gif", "#exp-vid", "#exp-webp", "#share"];
 async function guarded(fn) {
-  if (S.busy || S.frames.length < 2) return;
+  if (S.busy) { busyNotice(); return; }
+  if (S.frames.length < 2) return;
   S.busy = true; EXPORT_BTNS.forEach((s) => ($(s).disabled = true));
   try { await fn(); } catch (err) { setStatus("Algo falló al exportar: " + (err && err.message ? err.message : err), "err"); }
   S.busy = false; EXPORT_BTNS.forEach((s) => ($(s).disabled = false));
@@ -1923,8 +1929,8 @@ function finalDepth(d) {
 }
 
 // Devuelve D: Float32Array w×h con 0 = lo más lejano y 1 = lo más cercano.
-async function estimateDepth(src) {
-  setStatus("Calculando la profundidad…");
+async function estimateDepth(src, quiet = false) {
+  if (!quiet) setStatus("Calculando la profundidad…"); // en segundo plano no se tapa el aviso de lo que se está haciendo
   const img = rgbOf(src);
   const dep = await ai("depth", { img, hq: S.hq }, [img.data.buffer]);
   const D = rawImageToFloat(dep, 0, src.width, src.height); // claro = cerca
@@ -2205,7 +2211,7 @@ function setSpeed(ms) {
   S.speed = ms; $("#speed").value = String(ms); $("#speed-out").textContent = ms + " ms";
 }
 async function setMotion(motion) {
-  if (S.busy) return;
+  if (S.busy) { busyNotice(); return; }
   if (!S.depth) { await setRealMotion(motion); return; }
   S.busy = true;
   S.motion = S.depth.motion = motion;
@@ -2239,12 +2245,14 @@ async function setRealMotion(motion) {
   refresh();
 }
 $("#back-real").addEventListener("click", () => {
-  if (!S.realKeep || S.busy) return;
+  if (!S.realKeep) return;
+  if (S.busy) { busyNotice(); return; }
   const f = S.realKeep; S.realKeep = null;
   setRealFrames(f, "De vuelta a las vistas reales del video.");
 });
 async function makeDepth3D(input, opts = {}) {
-  if (S.busy) return;
+  cancelSmooth(); // una foto nueva: el suavizado del video anterior ya no sirve
+  if (S.busy) { busyNotice(); return; }
   if (!opts.keepReal) dropRealKeep(); // otra foto: las vistas del video anterior ya no sirven
   S.busy = true;
   $("#depth-btn").disabled = true;
@@ -3137,7 +3145,8 @@ async function saveToGallery() {
   catch (err) { setStatus("No se pudo guardar (¿falta espacio?): " + (err && err.message), "err"); return false; }
 }
 async function openFromGallery(id) {
-  if (S.busy) return;
+  cancelSmooth();
+  if (S.busy) { busyNotice(); return; }
   S.busy = true;
   try {
     const it = await dbOp("readonly", (st) => st.get(id));
@@ -3299,6 +3308,7 @@ function dropRealKeep(except) {
   S.realKeep = null;
 }
 function setRealFrames(frames, okMsg) {
+  cancelSmooth();
   dropRealKeep(frames);
   S.realMotion = frames.length > 4 ? "smooth" : "wiggle"; // un video tiene vistas de sobra para un barrido suave
   const st = stabilize(frames);
@@ -3315,15 +3325,17 @@ async function useVideoFrames(frames, tips = []) {
   showTab("edit");
   setRealFrames(frames, "Listo: 6 cuadros reales del recorrido. Toca el sujeto para dejarlo quieto.");
   const enough = parallaxLevel() >= 3;
-  if (enough && autoSmooth() && S.frames.length >= 3) await guarded(smoothWithAI);
   const all = [...tips], info = chooseFrames.info;
   if (info && enough) {
     if (info.span > 0.35) all.push("te moviste bastante; con 5–10 cm de recorrido basta");
     if (info.sharp < 0.75) all.push("algunos cuadros salieron movidos: desliza un poco más lento o con más luz");
   }
-  if (all.length) { $("#status").textContent += " Consejo: " + all.join("; ") + "."; logEvent("consejo", all.join("; ")); }
+  const tail = all.length ? "Consejo: " + all.join("; ") + "." : "";
+  if (tail) { $("#status").textContent += " " + tail; logEvent("consejo", all.join("; ")); }
+  if (enough && autoSmooth() && S.frames.length >= 3) smoothInBackground(tail);
 }
 async function recordSlide() {
+  cancelSmooth(); // un video nuevo: el suavizado del anterior ya no sirve (y no compite por la IA)
   if (S.busy) { $("#hud-hint").textContent = "Espera, todavía está procesando…"; return; }
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   S.busy = true; $("#shutter").disabled = true;
@@ -3448,11 +3460,28 @@ function fitShift(fa, Da, fb, offA, offB, zA) {
 }
 const autoSmooth = () => { try { return localStorage.getItem("paralaje-suavizar") !== "0"; } catch (e) { return true; } };
 $("#auto-smooth").addEventListener("change", (e) => { try { localStorage.setItem("paralaje-suavizar", e.target.checked ? "1" : "0"); } catch (err) { /* sin almacenamiento */ } });
-$("#smooth-ai").addEventListener("click", () => guarded(smoothWithAI));
-async function smoothWithAI() {
+$("#smooth-ai").addEventListener("click", () => { cancelSmooth(); guarded(() => smoothWithAI()); });
+// Suavizado automático después de un video: corre en segundo plano (no bloquea los botones). Se cancela si llega otra
+// foto, otro video u Órbita/Dolly; si solo se cambia entre Wiggle y Suave, sigue y se aplica al terminar.
+let smoothJob = null;
+function cancelSmooth() { if (smoothJob) { smoothJob.cancel = true; smoothJob = null; } }
+function smoothInBackground(tail) {
+  cancelSmooth();
+  const job = (smoothJob = { cancel: false, tail });
+  smoothWithAI(job).catch((err) => logEvent("error", "suavizado: " + ((err && err.message) || err))).finally(() => { if (smoothJob === job) smoothJob = null; });
+}
+async function smoothWithAI(job = null) {
   const F = S.frames.slice(), O = S.offsets.map((o) => ({ ...o })), anchor = S.anchor, n = F.length;
-  const D = [];
-  for (let i = 0; i < n; i++) { setStatus(`Calculando la profundidad de la vista ${i + 1} de ${n}…`); D.push(await estimateDepth(F[i])); }
+  const D = [], changed = () => S.frames.length !== F.length || S.frames.some((f, i) => f !== F[i]);
+  for (let i = 0; i < n; i++) {
+    if (job && (job.cancel || changed())) return false;
+    setStatus(job ? `Suavizando con IA en segundo plano: vista ${i + 1} de ${n}… (puedes seguir usando la app)` : `Calculando la profundidad de la vista ${i + 1} de ${n}…`);
+    D.push(await estimateDepth(F[i], !!job));
+  }
+  if (job) { // espera a que termine lo que se esté haciendo (exportar, guardar) y revisa que las vistas sigan siendo las mismas
+    while (S.busy && !job.cancel) await sleep(300);
+    if (job.cancel || changed()) return false;
+  }
   setStatus("Creando las vistas intermedias…"); await sleep(20);
   const outF = [];
   // Profundidad de cada vista en el punto quieto (el punto quieto está en coordenadas de la vista 1; en la vista i, desplazado por su offset).
@@ -3472,7 +3501,8 @@ async function smoothWithAI() {
   outF.push(F[n - 1]);
   setFrames(outF, { anchor });
   setSpeed(60);
-  setStatus(`Listo: ${n} vistas reales + ${outF.length - n} intermedias. El movimiento es más suave y el fondo sigue siendo real.`, "ok");
+  setStatus(`Listo: ${n} vistas reales + ${outF.length - n} intermedias. El movimiento es más suave y el fondo sigue siendo real.` + (job && job.tail ? " " + job.tail : ""), "ok");
+  return true;
 }
 
 /* ---------------- Errores a la vista ---------------- */
@@ -3531,6 +3561,6 @@ $("#report-btn").addEventListener("click", async () => {
   }
 });
 // Pruebas automáticas (carpeta pruebas/): con ?pruebas en la dirección se exponen funciones internas. No hay datos privados.
-if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
+if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, smoothBusy: () => !!smoothJob, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
 })();
 </script>
