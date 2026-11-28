@@ -10,6 +10,7 @@ Cámara 3D en el celular. Convierte fotos en **wigglegrams** y fotos 3D animadas
 - **Fotos de iPhone en modo Retrato:** usa el mapa de profundidad medido que viene dentro del HEIC, en vez de la IA.
 - **Varias fotos, escaneos o video:** paralaje real. Elige los cuadros del video por recorrido y nitidez, alinea las vistas, endereza el giro de la mano y puede crear vistas intermedias con IA (en video, automático).
 - **Movimientos:** Wiggle (4 vistas, como una cámara de 4 lentes), Suave, Órbita y Dolly (zoom de cine). Con vistas reales, Órbita y Dolly se crean con IA desde el cuadro central. También se mueve arrastrando o inclinando el celular.
+- **Flash:** botón en el visor con tres modos: apagado, «Sí» (la linterna se enciende solo al disparar o grabar) y «Fijo» (queda encendida, útil para el video). Con la cámara frontal, la pantalla se pone blanca al disparar. Si la cámara trasera no tiene linterna disponible en el navegador, el botón no aparece.
 - **Recorte:** tocar el sujeto (SlimSAM) o corregir con pincel.
 - **Look análogo:** películas (Portra 400, Gold 200, Cinestill 800T, HP5), grano y bordes de negativo o copia.
 - **Exporta** GIF, WebP animado (donde el navegador lo permite), video MP4/WebM de 6 o 15 s y anaglifo rojo/cian, en formato original, 4:5 o 9:16. Se puede compartir con el menú del teléfono.

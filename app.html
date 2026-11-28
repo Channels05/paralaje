@@ -68,6 +68,10 @@ section .app { padding-bottom: 0; }
 .finder video, .finder .ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .finder .ghost { opacity: 0.38; pointer-events: none; }
 .finder video.mirror { transform: scaleX(-1); }
+.flash-btn { right: auto; left: 12px; }
+.flash-btn[data-mode="on"], .flash-btn[data-mode="torch"] { color: #ffd60a; }
+/* flash de pantalla (cámara frontal): blanco a pantalla completa, por encima de todo */
+.screen-flash { position: fixed; inset: 0; z-index: 9999; background: #fff; pointer-events: none; }
 .flip {
   position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 12px; border-radius: 999px; border: 0; color: #fff; cursor: pointer; font-size: 14px; font-weight: 600;
@@ -219,6 +223,11 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><path d="M9.5 13.5a3 3 0 0 0 5.2 1.6M14.5 12.5a3 3 0 0 0-5.2-1.6"/><path d="M14.9 15.6v-1.9h-1.9M9.1 10.4v1.9h1.9"/></svg>
           <span id="flip-label">Trasera</span>
         </button>
+        <button id="flash" class="flip flash-btn" type="button" data-mode="off" aria-label="Flash apagado. Toca para cambiar" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5 5.5 13.5H11l-1 8 7.5-11H12z"/><path id="flash-slash" d="M3.5 3.5l17 17"/></svg>
+          <span id="flash-label">No</span>
+        </button>
+        <div id="screen-flash" class="screen-flash" hidden></div>
         <img id="ghost" class="ghost" alt="" hidden>
         <div class="guides"></div>
         <div class="hud"><span id="hud-hint">Encuadra y dispara</span><span id="hud-count" class="count">1/3</span></div>
@@ -689,6 +698,8 @@ const S = {
   depth: null, // { src, D (0 lejos … 1 cerca), w, h, cs: [[x,y]…], motion, half, view } cuando las vistas las crea la IA
   motion: "smooth", // último movimiento elegido para el 3D con IA (Suave: el más pulido; Wiggle queda para el look análogo)
   facing: "environment", // cámara: "environment" (trasera) o "user" (frontal)
+  // flash: "off", "on" (se enciende solo al disparar) o "torch" (luz encendida todo el rato, sirve para el video)
+  flash: (() => { try { const v = localStorage.getItem("paralaje-flash"); return v === "on" || v === "torch" ? v : "off"; } catch (e) { return "off"; } })(),
   look: "none", grain: 0, border: "none", format: "orig", // look analógico y formato de salida
   hold: true, // pausa en los extremos del movimiento
   hq: (() => { try { return localStorage.getItem("paralaje-calidad") === "alta"; } catch (e) { return false; } })(), // calidad alta de la IA
@@ -2763,6 +2774,8 @@ async function openCam() {
     video.srcObject = s;
     await video.play();
     msg.hidden = true; camOk = true;
+    updateFlashUI();
+    if (S.flash === "torch") setTorch(true);
   } catch (err) {
     stream = null; msg.hidden = false; camOk = false;
   }
@@ -2770,7 +2783,62 @@ async function openCam() {
 }
 function stopCam() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; video.srcObject = null;
+  stream = null; video.srcObject = null; torchOn = false;
+}
+/* ---------------- Flash ----------------
+   Trasera: la linterna del teléfono (constraint "torch"; Chrome en Android y Safari reciente). Frontal: la pantalla
+   se pone blanca un instante, como el flash de las selfies. Si la trasera no tiene linterna, el botón se oculta. */
+let torchOn = false;
+function hasTorch() {
+  const t = stream && stream.getVideoTracks()[0];
+  try { return !!(t && t.getCapabilities && t.getCapabilities().torch); } catch (e) { return false; }
+}
+// Qué flash se puede usar ahora: "torch", "screen" o null.
+function flashKind() {
+  if (S.facing === "user") return "screen";
+  return hasTorch() ? "torch" : null;
+}
+async function setTorch(on) {
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t || !hasTorch() || torchOn === on) return;
+  try { await t.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; }
+  catch (e) { logEvent("aviso", "linterna: " + (e && e.message || e)); }
+}
+function updateFlashUI() {
+  const b = $("#flash"), kind = camOk ? flashKind() : null;
+  b.hidden = !kind;
+  // La pantalla no puede quedar blanca todo el rato: en la frontal, "linterna" equivale a "al disparar".
+  const mode = kind === "screen" && S.flash === "torch" ? "on" : S.flash;
+  b.dataset.mode = mode;
+  $("#flash-slash").style.display = mode === "off" ? "" : "none";
+  $("#flash-label").textContent = mode === "off" ? "No" : mode === "on" ? "Sí" : "Fijo";
+  b.setAttribute("aria-label", (mode === "off" ? "Flash apagado" : mode === "on" ? "Flash al disparar" : "Luz siempre encendida") + ". Toca para cambiar");
+  if (kind === "torch") setTorch(mode === "torch");
+}
+$("#flash").addEventListener("click", () => {
+  const order = flashKind() === "screen" ? ["off", "on"] : ["off", "on", "torch"];
+  const cur = order.indexOf(S.flash === "torch" && !order.includes("torch") ? "on" : S.flash);
+  S.flash = order[(cur + 1) % order.length];
+  try { localStorage.setItem("paralaje-flash", S.flash); } catch (e) { /* sin almacenamiento */ }
+  updateFlashUI();
+});
+// Enciende el flash antes de disparar (si corresponde) y devuelve la función que lo apaga.
+async function flashStart() {
+  if (S.flash === "off") return () => {};
+  const kind = flashKind();
+  if (kind === "torch") {
+    if (torchOn) return () => {}; // modo "Fijo": ya está encendida y se queda así
+    await setTorch(true);
+    await sleep(450); // la exposición y el balance de blancos tardan en adaptarse a la luz nueva
+    return () => setTorch(false);
+  }
+  if (kind === "screen") {
+    const f = $("#screen-flash"); f.hidden = false;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await sleep(350); // que la cámara frontal alcance a exponer con la pantalla blanca
+    return () => { f.hidden = true; };
+  }
+  return () => {};
 }
 // Antes de disparar: la cámara tiene que estar viva y entregando imagen. Si se cortó o quedó en pausa, se reabre.
 async function camReady() {
@@ -2850,6 +2918,7 @@ function updateFlipUI() {
   $("#flip-label").textContent = front ? "Frontal" : "Trasera";
   $("#flip").setAttribute("aria-label", front ? "Cambiar a la cámara trasera" : "Cambiar a la cámara frontal");
   $("#file-cam").setAttribute("capture", S.facing);
+  updateFlashUI();
 }
 $("#flip").addEventListener("click", async () => {
   S.facing = S.facing === "user" ? "environment" : "user";
@@ -2862,14 +2931,20 @@ $("#shutter").addEventListener("click", async () => {
   if (!camOk) { $("#file-cam").click(); return; }
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   const flash = () => { const f = $(".finder"); f.animate([{ filter: "brightness(1.8)" }, { filter: "none" }], { duration: 180 }); };
-  if ($("#burst").checked) {
-    $("#shutter").disabled = true;
-    S.captures = [];
-    $("#hud-hint").textContent = "¡Desliza a la derecha!";
-    await sleep(250);
-    for (let i = 0; i < S.nTarget; i++) { flash(); addCapture(grab()); if (i < S.nTarget - 1) await sleep(220); }
-    $("#shutter").disabled = false;
-  } else { flash(); addCapture(grab()); }
+  $("#shutter").disabled = true;
+  const off = await flashStart();
+  try {
+    if ($("#burst").checked) {
+      S.captures = [];
+      $("#hud-hint").textContent = "¡Desliza a la derecha!";
+      await sleep(250);
+      // Se capturan todas con la luz encendida y recién después se procesan, para no apagarla a medias.
+      const shots = [];
+      for (let i = 0; i < S.nTarget; i++) { flash(); shots.push(grab()); if (i < S.nTarget - 1) await sleep(220); }
+      off();
+      for (const c of shots) addCapture(c);
+    } else { flash(); const c = grab(); off(); addCapture(c); }
+  } finally { off(); $("#shutter").disabled = false; }
 });
 $("#file-cam").addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0];
@@ -3387,7 +3462,7 @@ async function recordSlide() {
   if (S.busy) { $("#hud-hint").textContent = "Espera, todavía está procesando…"; return; }
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   S.busy = true; $("#shutter").disabled = true;
-  const list = [], t0 = performance.now();
+  const list = [];
   // Cuánto gira el teléfono mientras se desliza: rotationRate en °/s, integrado. gamma: giro hacia los lados
   // (paneo, con el teléfono vertical); alpha: giro en el plano de la foto.
   const turn = { pan: 0, roll: 0, last: 0 }, onMotion = (e) => {
@@ -3396,14 +3471,17 @@ async function recordSlide() {
     turn.last = now;
   };
   window.addEventListener("devicemotion", onMotion);
+  const off = await flashStart();
   $("#hud-hint").textContent = "¡Desliza a la derecha →!";
   await sleep(150);
+  const t0 = performance.now();
   while (performance.now() - t0 < 1300) {
     const c = toCanvas(video, video.videoWidth, video.videoHeight, 900);
     if (S.facing === "user") { const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const g = m.getContext("2d", { willReadFrequently: true }); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); list.push(m); } else list.push(c);
     await sleep(60);
   }
   window.removeEventListener("devicemotion", onMotion);
+  off();
   $("#shutter").disabled = false; S.busy = false;
   updateCapUI();
   const tips = [];
@@ -3629,7 +3707,7 @@ function informe() {
     "Navegador: " + navigator.userAgent,
     `Pantalla ${screen.width}×${screen.height} a ${devicePixelRatio}x · memoria ${navigator.deviceMemory || "?"} GB · iOS ${IS_IOS} · modo poca memoria ${!!LOW_MEM}`,
     `WebGL2 ${glOk()} · WebGPU ${!!navigator.gpu} · instalada como app ${mm("(display-mode: standalone)") || !!navigator.standalone}`,
-    `Captura: modo ${S.nTarget} · cámara ${S.facing} · encendida ${!!stream}`,
+    `Captura: modo ${S.nTarget} · cámara ${S.facing} · encendida ${!!stream} · flash ${S.flash} (${flashKind() || "no hay"})`,
     `Edición: ${S.frames.length} vistas · ${d ? "IA, movimiento " + d.motion + (d.measured ? ", profundidad del iPhone" : "") + (d.M ? ", con recorte" : "") : "vistas reales" + (S.realMotion ? ", " + S.realMotion : "")} · modo ${S.mode} · película ${S.look} · ${S.speed} ms`,
     `Claude ${claudeOn() ? "activado" : "apagado"} · calidad IA ${S.hq ? "alta" : "rápida"}`,
     "Últimos avisos y errores:",

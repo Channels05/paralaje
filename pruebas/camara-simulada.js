@@ -8,7 +8,7 @@
   for (let i = 0; i < 1100; i++) { q.fillStyle = `hsl(${R() * 360 | 0},45%,${30 + R() * 40 | 0}%)`; q.fillRect(R() * 1300, R() * 1300, 6 + R() * 50, 6 + R() * 50); }
   const sub = mk(360, 700); q = sub.getContext('2d'); q.fillStyle = '#d9a37a'; q.beginPath(); q.arc(180, 150, 110, 0, 7); q.fill(); q.fillStyle = '#2a4a6a'; q.fillRect(40, 280, 280, 420);
   for (let j = 0; j < 200; j++) { q.fillStyle = `hsl(${R() * 360 | 0},60%,40%)`; q.fillRect(40 + R() * 280, R() * 700, 9, 9); }
-  window.__cam = { frozen: false, t0: performance.now(), opened: 0, live: 0 };
+  window.__cam = { frozen: false, t0: performance.now(), opened: 0, live: 0, torch: false, torchOns: 0 };
   function draw() {
     if (!__cam.frozen) {
       const t = (performance.now() - __cam.t0) / 1000, u = (Math.sin(t * 2.2) + 1) / 2; // va y viene
@@ -25,6 +25,10 @@
     const s = c.captureStream(30);
     __cam.live++;
     s.getVideoTracks()[0].addEventListener('ended', () => __cam.live--);
+    // Linterna simulada: el track dice que la tiene y anota cuándo se enciende y se apaga.
+    const tr = s.getVideoTracks()[0];
+    tr.getCapabilities = () => ({ torch: true });
+    tr.applyConstraints = async (c) => { const t = c && c.advanced && c.advanced[0] && c.advanced[0].torch; if (typeof t === 'boolean') { __cam.torch = t; if (t) __cam.torchOns++; } };
     const stop = s.getVideoTracks()[0].stop.bind(s.getVideoTracks()[0]);
     s.getVideoTracks()[0].stop = () => { if (s.getVideoTracks()[0].readyState === 'live') __cam.live--; stop(); };
     return s;
