@@ -60,7 +60,9 @@ Pruebas automáticas (alineación con videos sintéticos, cámara simulada, movi
 
 Las pruebas rápidas también corren solas en GitHub Actions en cada subida (`.github/workflows/pruebas.yml`, con Playwright y Chromium sin pantalla). En este computador, sin abrir el navegador: `.\build.ps1` y luego `$env:PW_CHANNEL = "msedge"; node pruebas/ci.mjs`.
 
-Publicar en Cloudflare Pages (proyecto `paralaje`):
+**Publicación automática:** cada subida a `main` que pasa las pruebas se publica sola en Cloudflare Pages (trabajo `publicar` en `.github/workflows/pruebas.yml`). Requiere dos secretos en GitHub (Settings → Secrets and variables → Actions): `CLOUDFLARE_API_TOKEN`, con permiso *Cloudflare Pages: Edit*, y `CLOUDFLARE_ACCOUNT_ID`.
+
+Publicar a mano en Cloudflare Pages (proyecto `paralaje`):
 
 ```powershell
 .\publicar.bat
