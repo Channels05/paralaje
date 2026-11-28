@@ -1,5 +1,5 @@
 # Pruebas automáticas de Paralaje en cada subida: arma la app y corre las pruebas rápidas en un Chromium sin pantalla.
-name: Pruebas
+name: Pruebas y publicación
 
 on:
   push:
@@ -27,3 +27,31 @@ jobs:
         run: ./build.ps1
       - name: Correr las pruebas
         run: node pruebas/ci.mjs
+
+  # En las subidas a main, si las pruebas pasan, publica en Cloudflare Pages (https://paralaje.pages.dev).
+  # Usa los secretos del repositorio CLOUDFLARE_API_TOKEN (permiso Cloudflare Pages: Edit) y CLOUDFLARE_ACCOUNT_ID.
+  # Si falta el token, avisa y no publica.
+  publicar:
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: publicar-cloudflare # una publicación a la vez
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Armar la app
+        shell: pwsh
+        run: ./build.ps1
+      - name: Publicar en Cloudflare Pages
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Falta el secreto CLOUDFLARE_API_TOKEN: no se publicó en Cloudflare."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy dist --project-name paralaje --branch main --commit-hash "$GITHUB_SHA" --commit-message "$(git log -1 --format=%s)"

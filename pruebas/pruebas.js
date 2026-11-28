@@ -74,6 +74,24 @@
     P.showTab('cap'); await wait(900); __cam.frozen = true; await wait(400);
     $('#shutter').click(); await wait(2700); __cam.frozen = false; await wait(1200);
     check('Cámara congelada: avisa y se reinicia', /congel/.test(P.informe()) && $('#view-edit').hidden, $('#hud-hint').textContent);
+    // Flash: con la trasera se usa la linterna solo mientras graba; en «Fijo» queda encendida; en la frontal, la pantalla.
+    const flashAntes = localStorage.getItem('paralaje-flash');
+    P.showTab('cap'); await wait(900);
+    const cicla = (m) => { for (let i = 0; i < 3 && S.flash !== m; i++) $('#flash').click(); };
+    cicla('on');
+    const ons = __cam.torchOns; let durante = false;
+    $('#shutter').click(); for (let i = 0; i < 10; i++) { await wait(100); durante = durante || __cam.torch; }
+    await wait(2400);
+    check('Flash: la linterna se enciende al grabar y se apaga', !$('#flash').hidden && durante && !__cam.torch && __cam.torchOns > ons, `encendidas ${__cam.torchOns - ons}, ahora ${__cam.torch}`);
+    P.showTab('cap'); await wait(900); cicla('torch'); await wait(100);
+    check('Flash: «Fijo» deja la linterna encendida', __cam.torch && $('#flash-label').textContent === 'Fijo');
+    cicla('on'); $('#flip').click(); await wait(900);
+    let pantalla = false;
+    $('#shutter').click(); for (let i = 0; i < 10; i++) { await wait(60); pantalla = pantalla || !$('#screen-flash').hidden; }
+    await wait(2400);
+    check('Flash frontal: la pantalla se pone blanca y vuelve', pantalla && $('#screen-flash').hidden && !__cam.torch);
+    P.showTab('cap'); await wait(600); $('#flip').click(); await wait(900); cicla('off');
+    if (flashAntes === null) localStorage.removeItem('paralaje-flash'); else localStorage.setItem('paralaje-flash', flashAntes);
     P.showTab('edit');
   }
   // 4b) WebP animado (donde el navegador sabe crear WebP): se decodifica y trae un cuadro por vista de la secuencia.
