@@ -31,6 +31,19 @@ try {
   await page.goto("http://127.0.0.1:8741/pagina.html?pruebas");
   const r = await (await page.waitForFunction(() => window.__resultado, null, { timeout: 240000, polling: 1000 })).jsonValue();
   for (const x of r.results) console.log(`${x.ok ? "OK   " : "FALLA"} ${x.name}${x.detail ? "  (" + x.detail + ")" : ""}`);
+  // Teléfono de lado (844×390, como un iPhone 14 girado), con la cámara entregando la imagen en horizontal.
+  const lado = await browser.newPage({ viewport: { width: 844, height: 390 } });
+  await lado.goto("http://127.0.0.1:8741/pagina.html?camara=horizontal");
+  await lado.waitForTimeout(2500);
+  const h = await lado.evaluate(() => {
+    const vis = (q) => { const r = document.querySelector(q).getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { r, ok: !!(e && e.closest(q)) }; };
+    const f = vis(".finder"), sh = vis("#shutter"), fl = vis("#flip");
+    const dentro = (r) => r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+    return { ok: f.ok && sh.ok && fl.ok && dentro(f.r) && dentro(sh.r) && f.r.height > innerHeight * 0.85 && f.r.width > f.r.height,
+      detalle: `visor ${Math.round(f.r.width)}×${Math.round(f.r.height)}, disparador ${sh.ok && dentro(sh.r) ? "visible" : "tapado"}` };
+  });
+  console.log(`${h.ok ? "OK   " : "FALLA"} Teléfono de lado: el visor usa toda la altura y nada lo tapa  (${h.detalle})`);
+  r.results.push({ ok: h.ok });
   const bad = r.results.filter((x) => !x.ok).length;
   console.log(bad ? `\n${bad} de ${r.results.length} pruebas fallaron.` : `\nLas ${r.results.length} pruebas pasaron.`);
   code = bad ? 1 : 0;

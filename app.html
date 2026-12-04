@@ -210,6 +210,37 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
 .status.ok { color: var(--fg); }
 .status.ok::before { content: "✓ "; color: var(--tint); font-weight: 700; }
 .badge { display: none; }
+/* ---------- Teléfono de lado (pantalla horizontal y baja) ----------
+   Las pestañas pasan a una franja a la izquierda para dejar toda la altura libre. En Capturar se esconde el título,
+   el visor ocupa todo el alto y los controles quedan en una columna a la derecha, como en la cámara del teléfono. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .tabs {
+    top: 0; right: auto; bottom: 0; width: calc(76px + env(safe-area-inset-left, 0px)); flex-direction: column; justify-content: center; gap: 4px;
+    padding: 8px 4px 8px max(4px, env(safe-area-inset-left, 0px)); border-top: 0; border-right: 0.5px solid var(--sep);
+  }
+  .tabs button { flex: 0 0 auto; padding: 6px 0; }
+  body > .app {
+    max-width: none; padding-left: calc(90px + env(safe-area-inset-left, 0px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  body.en-cap > .app { gap: 0; padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  body.en-cap .topbar { padding: 0; }
+  body.en-cap .topbar > :not(.tabs) { display: none; }
+  #view-cap > .app {
+    max-width: none; display: grid; grid-template-columns: minmax(0, max-content) minmax(132px, 1fr);
+    grid-template-rows: 1fr auto auto 1fr; column-gap: 16px; row-gap: 12px; align-items: center;
+  }
+  #view-cap .finder {
+    grid-column: 1; grid-row: 1 / -1; margin: 0; max-width: 100%; width: auto;
+    height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px)));
+  }
+  #view-cap .strip { grid-column: 2; grid-row: 2; }
+  #view-cap .strip .slot { width: 30px; border-radius: 6px; font-size: 11px; }
+  #view-cap .shoot-row { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #view-cap #seg-n { flex-direction: column; flex-wrap: nowrap; }
+  #view-cap #seg-n button { min-height: 32px; }
+  #view-cap .hint, #view-cap .actions, #view-cap details.tips { display: none; }
+}
 </style>
 
 <div class="app">
@@ -732,7 +763,7 @@ function setStatus(text, kind) {
   if (text) logEvent(kind === "err" ? "aviso (error)" : "aviso", text);
 }
 /* ---- Registro para «Informar un problema»: últimos avisos y errores, sin fotos ni contraseñas ---- */
-const APP_VERSION = "paralaje-v16";
+const APP_VERSION = "paralaje-v17";
 // El registro se guarda en el teléfono: si Safari recarga la app (por ejemplo, por falta de memoria), el informe
 // todavía muestra lo que pasó antes. «paralaje-viva» queda en 1 mientras la app está en pantalla; si al abrir sigue
 // en 1, la vez anterior se cerró de golpe (no pasó a segundo plano antes).
@@ -3158,6 +3189,7 @@ document.querySelectorAll("#seg-n button").forEach((b) => b.addEventListener("cl
 /* ---------------- Pestañas ---------------- */
 function showTab(name) {
   if (tool.kind && name !== "edit") exitTool();
+  document.body.classList.toggle("en-cap", name === "cap"); // con el teléfono de lado, Capturar usa toda la pantalla
   for (const [t, v] of [["cap", "#view-cap"], ["edit", "#view-edit"], ["gal", "#view-gal"], ["set", "#view-set"]]) {
     $(v).hidden = t !== name;
     $("#tab-" + t).setAttribute("aria-selected", String(t === name));

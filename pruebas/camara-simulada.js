@@ -1,6 +1,6 @@
 // Cámara simulada para pruebas: un lienzo que se desliza (paralaje en 3 capas) entregado como getUserMedia.
 (function () {
-  const W = 720, H = 960, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const land = /camara=horizontal/.test(location.search), W = land ? 960 : 720, H = land ? 720 : 960, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   let s0 = 3; const R = () => { s0 = (s0 * 1664525 + 1013904223) >>> 0; return s0 / 4294967296; };
   const mk = (w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k; };
