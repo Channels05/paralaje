@@ -92,6 +92,51 @@
     check('Flash frontal: la pantalla se pone blanca y vuelve', pantalla && $('#screen-flash').hidden && !__cam.torch);
     P.showTab('cap'); await wait(600); $('#flip').click(); await wait(900); cicla('off');
     if (flashAntes === null) localStorage.removeItem('paralaje-flash'); else localStorage.setItem('paralaje-flash', flashAntes);
+    // Botones del visor: se pueden tocar (el del flash llegó a estirarse y tapar al de cambiar de cámara).
+    P.showTab('cap'); await wait(900);
+    const tocable = (q) => { const r = $(q).getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest(q)); };
+    check('Visor: cámara, flash y orientación se pueden tocar', tocable('#flip') && tocable('#flash') && tocable('#orient'), ['#flip', '#flash', '#orient'].map((q) => q + ' ' + Math.round($(q).getBoundingClientRect().width) + 'px').join(', '));
+    const f = $('.finder');
+    check('Visor: misma forma que la cámara', Math.abs(f.clientWidth / f.clientHeight - 0.75) < 0.02, (f.clientWidth / f.clientHeight).toFixed(3));
+    // Lentes: 0,5 (ultra gran angular aparte), 1 y 2 (zoom de la 1×); la «dual» no aparece.
+    const chips = () => [...document.querySelectorAll('#lenses button')].map((b) => b.textContent).join(' ');
+    check('Lentes: 0,5, 1× y 2', !$('#lenses').hidden && chips() === '0,5 1× 2', chips());
+    const lente = (t) => [...document.querySelectorAll('#lenses button')].find((b) => b.textContent.replace('×', '') === t).click();
+    lente('0,5'); await wait(900);
+    const ultra = __cam.device === 'ultra' && S.lens === '0.5' && chips() === '0,5× 1 2' && __cam.live === 1;
+    lente('2'); await wait(900);
+    const zoom2 = __cam.device === 'ancho' && __cam.zoom === 2 && S.lens === '2';
+    cicla('torch'); await wait(100);
+    const juntos = __cam.torch && __cam.zoom === 2; // la linterna no borra el zoom
+    cicla('off'); lente('1'); await wait(300);
+    check('Lentes: cambia de cámara y de zoom', ultra && zoom2 && juntos && __cam.zoom === 1 && __cam.device === 'ancho', `ultra ${ultra}, 2× ${zoom2}, linterna+zoom ${juntos}, ahora ${__cam.device} ${__cam.zoom}×`);
+    $('#flip').click(); await wait(900);
+    const sinLentes = $('#lenses').hidden;
+    $('#flip').click(); await wait(900);
+    check('Lentes: la frontal no los muestra y al volver parte en 1×', sinLentes && S.lens === '1' && !$('#lenses').hidden, chips());
+    // Foto horizontal: el teléfono de lado (borde derecho abajo) gira la foto; la guía se muestra girada de vuelta.
+    const orientAntes = localStorage.getItem('paralaje-orientacion');
+    while (S.orient !== 'auto') $('#orient').click();
+    const inclina = (beta, gamma) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
+    $('[data-n="3"]').click(); await wait(200);
+    inclina(5, 85); await wait(50);
+    const lado = $('#orient').dataset.side === 'h' && P.captureRot() === 90;
+    $('#shutter').click(); await wait(700);
+    const c0 = S.captures[0];
+    inclina(85, 2); await wait(50);
+    $('#shutter').click(); await wait(700); // ya enderezado: la serie sigue en horizontal
+    const c1 = S.captures[1];
+    check('Horizontal: el teléfono de lado guarda la foto acostada', lado && c0 && c0.canvas.width > c0.canvas.height && c0.rot === 90 && c1 && c1.rot === 90 && /rotate\(-90deg\)/.test($('#ghost').style.transform),
+      c0 ? `${c0.canvas.width}×${c0.canvas.height}, giro ${c0.rot}, segunda ${c1 && c1.rot}` : 'sin captura');
+    S.captures = []; P.showTab('cap'); await wait(300);
+    $('#orient').click(); // auto → horizontal fijo
+    const fijo = P.captureRot() === -90 && $('#orient-label').textContent === 'Horizontal';
+    $('#orient').click(); // → vertical
+    inclina(5, 85); await wait(50);
+    check('Horizontal: «Horizontal» y «Vertical» fijan la orientación', fijo && P.captureRot() === 0 && $('#orient-label').textContent === 'Vertical');
+    $('#orient').click(); inclina(85, 2);
+    if (orientAntes === null) localStorage.removeItem('paralaje-orientacion'); else localStorage.setItem('paralaje-orientacion', orientAntes);
+    $('[data-n="v"]').click();
     P.showTab('edit');
   }
   // 4b) WebP animado (donde el navegador sabe crear WebP): se decodifica y trae un cuadro por vista de la secuencia.

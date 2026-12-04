@@ -62,13 +62,23 @@ section .app { padding-bottom: 0; }
 
 /* ---------- Capturar ---------- */
 .finder {
-  position: relative; width: 100%; max-width: 100%; aspect-ratio: 3 / 4; max-height: 62vh; margin: 0 auto;
+  /* --ar: proporción de lo que entrega la cámara (vertical 3:4 o, con la página girada, horizontal), para que el
+     visor muestre exactamente lo que queda en la foto */
+  position: relative; --ar: 0.75; width: min(100%, calc(62vh * var(--ar))); aspect-ratio: var(--ar); margin: 0 auto;
   background: #000; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--sep);
 }
 .finder video, .finder .ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .finder .ghost { opacity: 0.38; pointer-events: none; }
 .finder video.mirror { transform: scaleX(-1); }
-.flash-btn { right: auto; left: 12px; }
+/* .flip.x: más específico que .flip, que pone right: 12px (con los dos lados fijos el botón se estiraba y tapaba al de cámara) */
+.flip.flash-btn { right: auto; left: 12px; }
+.flip.orient-btn { right: auto; left: 50%; transform: translateX(-50%); }
+.orient-btn svg { transition: transform 0.25s; }
+.orient-btn[data-side="h"] svg { transform: rotate(90deg); }
+/* lentes (0,5×, 1×, 2×…), abajo al centro como en la cámara del teléfono */
+.lenses { position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.3); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.lenses button { min-width: 36px; height: 36px; padding: 0 6px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.45); color: #fff; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.lenses button[aria-pressed="true"] { color: #ffd60a; font-size: 13px; }
 .flash-btn[data-mode="on"], .flash-btn[data-mode="torch"] { color: #ffd60a; }
 /* flash de pantalla (cámara frontal): blanco a pantalla completa, por encima de todo */
 .screen-flash { position: fixed; inset: 0; z-index: 9999; background: #fff; pointer-events: none; }
@@ -227,6 +237,11 @@ input[type="range"] { accent-color: var(--tint); flex: 1 1 140px; min-width: 0; 
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5 5.5 13.5H11l-1 8 7.5-11H12z"/><path id="flash-slash" d="M3.5 3.5l17 17"/></svg>
           <span id="flash-label">No</span>
         </button>
+        <button id="orient" class="flip orient-btn" type="button" data-side="v" aria-label="Orientación de la foto: automática. Toca para cambiar" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>
+          <span id="orient-label">Auto</span>
+        </button>
+        <div id="lenses" class="lenses" role="group" aria-label="Lente de la cámara" hidden></div>
         <div id="screen-flash" class="screen-flash" hidden></div>
         <img id="ghost" class="ghost" alt="" hidden>
         <div class="guides"></div>
@@ -700,6 +715,9 @@ const S = {
   facing: "environment", // cámara: "environment" (trasera) o "user" (frontal)
   // flash: "off", "on" (se enciende solo al disparar) o "torch" (luz encendida todo el rato, sirve para el video)
   flash: (() => { try { const v = localStorage.getItem("paralaje-flash"); return v === "on" || v === "torch" ? v : "off"; } catch (e) { return "off"; } })(),
+  // orientación de la foto: "auto" (según cómo se sostiene el teléfono), "v" (vertical) o "h" (horizontal)
+  orient: (() => { try { const v = localStorage.getItem("paralaje-orientacion"); return v === "v" || v === "h" ? v : "auto"; } catch (e) { return "auto"; } })(),
+  lens: "1", // lente trasero: "0.5", "1", "2" (zoom) o "tele"; vuelve a 1× al abrir la app, como la cámara del iPhone
   look: "none", grain: 0, border: "none", format: "orig", // look analógico y formato de salida
   hold: true, // pausa en los extremos del movimiento
   hq: (() => { try { return localStorage.getItem("paralaje-calidad") === "alta"; } catch (e) { return false; } })(), // calidad alta de la IA
@@ -714,7 +732,7 @@ function setStatus(text, kind) {
   if (text) logEvent(kind === "err" ? "aviso (error)" : "aviso", text);
 }
 /* ---- Registro para «Informar un problema»: últimos avisos y errores, sin fotos ni contraseñas ---- */
-const APP_VERSION = "paralaje-v15";
+const APP_VERSION = "paralaje-v16";
 // El registro se guarda en el teléfono: si Safari recarga la app (por ejemplo, por falta de memoria), el informe
 // todavía muestra lo que pasó antes. «paralaje-viva» queda en 1 mientras la app está en pantalla; si al abrir sigue
 // en 1, la vez anterior se cerró de golpe (no pasó a segundo plano antes).
@@ -2761,7 +2779,15 @@ async function openCam() {
   const msg = $("#cam-msg");
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.hidden = false; camOk = false; updateCapUI(); return; }
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    const size = { width: { ideal: 1920 }, height: { ideal: 1440 } }, byFacing = { facingMode: { ideal: S.facing }, ...size };
+    const L = S.facing === "environment" ? lenses.find((l) => l.key === S.lens) : null;
+    let s;
+    if (L && L.deviceId) {
+      // Un lente concreto (ultra gran angular, teleobjetivo…). Si ya no está, vuelve a la cámara normal.
+      try { s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: L.deviceId }, ...size }, audio: false }); }
+      catch (e) { logEvent("aviso", "lente " + S.lens + ": " + (e && e.name || e)); S.lens = "1"; }
+    }
+    if (!s) s = await navigator.mediaDevices.getUserMedia({ video: byFacing, audio: false });
     if ($("#view-cap").hidden || document.hidden) { s.getTracks().forEach((t) => t.stop()); return; } // ya no está en Capturar
     stream = s;
     const track = s.getVideoTracks()[0];
@@ -2774,17 +2800,154 @@ async function openCam() {
     video.srcObject = s;
     await video.play();
     msg.hidden = true; camOk = true;
-    updateFlashUI();
+    fitFinder();
+    window.addEventListener("deviceorientation", onCamTilt);
+    await refreshLenses();
+    const z = lenses.find((l) => l.key === S.lens)?.zoom;
+    if (z) await applyZoom(z);
+    updateFlashUI(); updateOrientUI();
     if (S.flash === "torch") setTorch(true);
   } catch (err) {
     stream = null; msg.hidden = false; camOk = false;
+    lenses = []; renderLenses(); updateOrientUI();
   }
   updateCapUI();
 }
 function stopCam() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; video.srcObject = null; torchOn = false;
+  stream = null; video.srcObject = null; torchOn = false; curZoom = null;
+  window.removeEventListener("deviceorientation", onCamTilt);
 }
+/* ---------------- Lentes ----------------
+   El iPhone entrega cada cámara trasera por separado («Back Ultra Wide Camera», «Cámara teleobjetivo trasera»…).
+   Las «dual» y «triple» son virtuales (cambian solas de lente) y no se ofrecen. Si la cámara 1× tiene zoom (Android,
+   Safari reciente), se ofrece 2× (y 0,5× si el zoom baja de 1) aunque no haya una cámara aparte para eso. */
+let lenses = [], wideZoom = null, curZoom = null; // wideZoom: { min, max } del zoom de la cámara 1×
+function lensKind(label) {
+  const l = label.toLowerCase();
+  if (/dual|triple|doble/.test(l)) return null;
+  if (/front|frontal|delantera|selfie/.test(l)) return "front";
+  if (/ultra/.test(l)) return "0.5";
+  if (/tele/.test(l)) return "tele";
+  return "1";
+}
+function trackNow() { return stream && stream.getVideoTracks()[0]; }
+function capsNow() { const t = trackNow(); try { return (t && t.getCapabilities && t.getCapabilities()) || {}; } catch (e) { return {}; } }
+async function refreshLenses() {
+  const out = [], t = trackNow(), cur = t && t.getSettings ? t.getSettings().deviceId : null;
+  if (S.facing === "environment") {
+    let devs = [];
+    try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.label); } catch (e) { /* sin lista de cámaras */ }
+    for (const d of devs) {
+      const k = lensKind(d.label);
+      if (k && k !== "front" && !out.some((o) => o.key === k)) out.push({ key: k, deviceId: d.deviceId });
+    }
+    const wide = out.find((o) => o.key === "1");
+    if (!wide) out.push({ key: "1" }); // sin nombres (o una sola cámara): la que entregue el teléfono
+    // El zoom se aprende con la cámara 1× abierta (en una virtual, zoom 1 puede ser el ultra gran angular).
+    const caps = capsNow();
+    if (caps.zoom && (!wide || wide.deviceId === cur)) wideZoom = caps.zoom;
+    const wideId = wide && wide.deviceId;
+    if (wideZoom && wideZoom.min <= 0.6 && !out.some((o) => o.key === "0.5")) out.push({ key: "0.5", deviceId: wideId, zoom: wideZoom.min });
+    if (wideZoom && wideZoom.max >= 2 && !out.some((o) => o.key === "tele")) out.push({ key: "2", deviceId: wideId, zoom: 2 });
+  }
+  const order = { "0.5": 0, "1": 1, "2": 2, tele: 3 };
+  lenses = out.sort((a, b) => order[a.key] - order[b.key]);
+  if (!lenses.some((l) => l.key === S.lens)) S.lens = "1";
+  renderLenses();
+}
+function renderLenses() {
+  const box = $("#lenses");
+  box.textContent = "";
+  box.hidden = !camOk || lenses.length < 2;
+  for (const l of lenses) {
+    const on = l.key === S.lens, b = document.createElement("button");
+    const n = l.key === "0.5" ? "0,5" : l.key;
+    b.type = "button";
+    b.textContent = l.key === "tele" ? "Tele" : n + (on ? "×" : "");
+    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", l.key === "tele" ? "Teleobjetivo" : "Lente " + n + "×");
+    b.addEventListener("click", () => chooseLens(l.key));
+    box.append(b);
+  }
+}
+// Zoom y linterna van juntos: cada applyConstraints reemplaza lo anterior, así que se manda siempre todo.
+function camAdvanced(extra) {
+  const a = {};
+  if (curZoom != null) a.zoom = curZoom;
+  if (hasTorch()) a.torch = torchOn;
+  return { advanced: [Object.assign(a, extra)] };
+}
+async function applyZoom(z) {
+  const t = trackNow(), caps = capsNow();
+  if (!t || !caps.zoom) return;
+  curZoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, z));
+  try { await t.applyConstraints(camAdvanced()); } catch (e) { logEvent("aviso", "zoom: " + (e && e.message || e)); }
+}
+async function chooseLens(key) {
+  if (S.busy || key === S.lens) return;
+  const L = lenses.find((l) => l.key === key);
+  if (!L) return;
+  const t = trackNow(), cur = t && t.getSettings ? t.getSettings().deviceId : null;
+  S.lens = key; S.captures = []; // las vistas sacadas con otro lente no calzan con las nuevas
+  if (!L.deviceId || L.deviceId === cur) { await applyZoom(L.zoom || 1); renderLenses(); updateCapUI(); }
+  else { stopCam(); await startCam(); }
+}
+function fitFinder() {
+  if (video.videoWidth && video.videoHeight) $(".finder").style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
+}
+video.addEventListener("resize", () => { fitFinder(); updateOrientUI(); }); // la página giró: la cámara cambia de forma
+/* ---------------- Orientación ----------------
+   La app queda en vertical; si el teléfono se gira de lado, la foto se guarda en horizontal (como la cámara del
+   teléfono), según hacia dónde apunta la gravedad. «Vertical» y «Horizontal» la fijan a mano; sin giroscopio,
+   «Horizontal» supone el teléfono girado hacia la izquierda, que es lo más común. */
+let tiltSide = 0; // 0: vertical; 1: borde derecho abajo; -1: borde izquierdo abajo
+function onCamTilt(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = (e.beta * Math.PI) / 180, g = (e.gamma * Math.PI) / 180;
+  const dx = Math.sin(g) * Math.cos(b), dy = -Math.sin(b), m = Math.hypot(dx, dy); // gravedad sobre la pantalla
+  let side = tiltSide;
+  if (m > 0.35) { const r = Math.abs(dx) / m; if (r > 0.8) side = Math.sign(dx); else if (r < 0.6) side = 0; } // plano: no cambia
+  if (side !== tiltSide) { tiltSide = side; updateOrientUI(); }
+}
+let motionAsked = false;
+// iPhone: el permiso del giroscopio solo se puede pedir dentro de un toque; basta una vez por sesión.
+function askMotion() {
+  if (motionAsked || !window.DeviceOrientationEvent || typeof DeviceOrientationEvent.requestPermission !== "function") return Promise.resolve();
+  motionAsked = true;
+  return DeviceOrientationEvent.requestPermission().then((r) => (r === "granted" ? sleep(250) : null)).catch(() => {});
+}
+// Cuántos grados girar la foto (90: horario, −90: antihorario) para que quede derecha.
+function captureRot() {
+  if (!video.videoWidth || video.videoWidth > video.videoHeight) return 0; // la página ya giró: la cámara la entrega derecha
+  if (S.orient === "v") return 0;
+  if (S.orient === "h") return tiltSide > 0 ? 90 : -90;
+  return tiltSide * 90;
+}
+function rotateCanvas(c, deg) {
+  if (!deg) return c;
+  const r = document.createElement("canvas");
+  r.width = c.height; r.height = c.width;
+  const g = r.getContext("2d", { willReadFrequently: true });
+  g.translate(r.width / 2, r.height / 2); g.rotate((deg * Math.PI) / 180); g.drawImage(c, -c.width / 2, -c.height / 2);
+  releaseCanvas(c);
+  return r;
+}
+function updateOrientUI() {
+  const b = $("#orient");
+  b.hidden = !camOk || video.videoWidth > video.videoHeight; // con la página en horizontal no hace falta
+  b.dataset.side = captureRot() ? "h" : "v";
+  const name = S.orient === "auto" ? "Auto" : S.orient === "h" ? "Horizontal" : "Vertical";
+  if ($("#orient-label").textContent !== name) $("#orient-label").textContent = name;
+  b.setAttribute("aria-label", `Orientación de la foto: ${S.orient === "auto" ? "automática" : name.toLowerCase()}${b.dataset.side === "h" ? ", ahora horizontal" : ""}. Toca para cambiar`);
+}
+$("#orient").addEventListener("click", () => {
+  askMotion();
+  S.orient = { auto: "h", h: "v", v: "auto" }[S.orient];
+  try { localStorage.setItem("paralaje-orientacion", S.orient); } catch (e) { /* sin almacenamiento */ }
+  updateOrientUI();
+  $("#hud-hint").textContent = S.orient === "auto" ? "Orientación automática: gira el teléfono" : S.orient === "h" ? "Fotos en horizontal" : "Fotos en vertical";
+});
 /* ---------------- Flash ----------------
    Trasera: la linterna del teléfono (constraint "torch"; Chrome en Android y Safari reciente). Frontal: la pantalla
    se pone blanca un instante, como el flash de las selfies. Si la trasera no tiene linterna, el botón se oculta. */
@@ -2801,7 +2964,7 @@ function flashKind() {
 async function setTorch(on) {
   const t = stream && stream.getVideoTracks()[0];
   if (!t || !hasTorch() || torchOn === on) return;
-  try { await t.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; }
+  try { await t.applyConstraints(camAdvanced({ torch: on })); torchOn = on; }
   catch (e) { logEvent("aviso", "linterna: " + (e && e.message || e)); }
 }
 function updateFlashUI() {
@@ -2873,14 +3036,22 @@ function updateCapUI() {
   $("#cap-hint-v").hidden = !vid;
   $("#cap-hint-n").hidden = single || vid;
   const ghost = $("#ghost");
-  if (k > 0 && camOk) { ghost.src = S.captures[k - 1].thumb; ghost.hidden = false; } else ghost.hidden = true;
+  if (k > 0 && camOk) {
+    const cap = S.captures[k - 1];
+    ghost.src = cap.thumb; ghost.hidden = false;
+    // Foto horizontal: la guía se muestra girada de vuelta, para que calce con lo que ve la cámara.
+    if (cap.rot) {
+      const f = $(".finder"), W = f.clientWidth, H = f.clientHeight;
+      Object.assign(ghost.style, { width: H + "px", height: W + "px", left: (W - H) / 2 + "px", top: (H - W) / 2 + "px", transform: `rotate(${-cap.rot}deg)` });
+    } else ghost.removeAttribute("style");
+  } else ghost.hidden = true;
   const burstOk = camOk && !single && !vid;
   $("#burst").disabled = !burstOk;
   $("#burst").closest("label").style.opacity = burstOk ? "1" : "0.45";
 }
-function addCapture(canvas) {
+function addCapture(canvas, rot = 0) {
   if (S.nTarget === 1) { makeDepth3D(canvas); return; }
-  S.captures.push({ canvas, thumb: thumbURL(canvas, 480) });
+  S.captures.push({ canvas, thumb: thumbURL(canvas, 480), rot });
   if (S.captures.length >= S.nTarget) {
     const frames = S.captures.map((c) => c.canvas);
     S.captures = [];
@@ -2923,12 +3094,16 @@ function updateFlipUI() {
 $("#flip").addEventListener("click", async () => {
   S.facing = S.facing === "user" ? "environment" : "user";
   S.captures = []; // las vistas de una cámara no sirven con la otra
+  S.lens = "1";
   updateFlipUI();
   if (camOk || stream) { stopCam(); await startCam(); } else updateCapUI();
 });
 $("#shutter").addEventListener("click", async () => {
-  if (S.nTarget === "v") { if (!camOk) $("#file-video").click(); else recordSlide(); return; }
+  // Dentro del toque: permiso del giroscopio (foto horizontal y consejos del video), una vez por sesión.
+  const asking = camOk ? askMotion() : Promise.resolve();
+  if (S.nTarget === "v") { if (!camOk) $("#file-video").click(); else { await asking; recordSlide(); } return; }
   if (!camOk) { $("#file-cam").click(); return; }
+  await asking;
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   const flash = () => { const f = $(".finder"); f.animate([{ filter: "brightness(1.8)" }, { filter: "none" }], { duration: 180 }); };
   $("#shutter").disabled = true;
@@ -2939,11 +3114,15 @@ $("#shutter").addEventListener("click", async () => {
       $("#hud-hint").textContent = "¡Desliza a la derecha!";
       await sleep(250);
       // Se capturan todas con la luz encendida y recién después se procesan, para no apagarla a medias.
-      const shots = [];
+      const shots = [], rot = captureRot();
       for (let i = 0; i < S.nTarget; i++) { flash(); shots.push(grab()); if (i < S.nTarget - 1) await sleep(220); }
       off();
-      for (const c of shots) addCapture(c);
-    } else { flash(); const c = grab(); off(); addCapture(c); }
+      for (const c of shots) addCapture(rotateCanvas(c, rot), rot);
+    } else {
+      // En una serie, todas giradas igual que la primera aunque el teléfono se mueva entre medio.
+      const rot = S.captures.length ? S.captures[0].rot : captureRot();
+      flash(); const c = grab(); off(); addCapture(rotateCanvas(c, rot), rot);
+    }
   } finally { off(); $("#shutter").disabled = false; }
 });
 $("#file-cam").addEventListener("change", async (e) => {
@@ -3462,12 +3641,12 @@ async function recordSlide() {
   if (S.busy) { $("#hud-hint").textContent = "Espera, todavía está procesando…"; return; }
   if (!(await camReady())) { $("#hud-hint").textContent = "La cámara no respondió: toca de nuevo"; return; }
   S.busy = true; $("#shutter").disabled = true;
-  const list = [];
+  const list = [], rot = captureRot(); // de lado: los cuadros se guardan en horizontal
   // Cuánto gira el teléfono mientras se desliza: rotationRate en °/s, integrado. gamma: giro hacia los lados
   // (paneo, con el teléfono vertical); alpha: giro en el plano de la foto.
   const turn = { pan: 0, roll: 0, last: 0 }, onMotion = (e) => {
     const r = e.rotationRate, now = performance.now();
-    if (r && turn.last) { const dt = (now - turn.last) / 1000; turn.pan += (r.gamma || 0) * dt; turn.roll += (r.alpha || 0) * dt; }
+    if (r && turn.last) { const dt = (now - turn.last) / 1000; turn.pan += ((rot ? r.beta : r.gamma) || 0) * dt; turn.roll += (r.alpha || 0) * dt; }
     turn.last = now;
   };
   window.addEventListener("devicemotion", onMotion);
@@ -3477,7 +3656,7 @@ async function recordSlide() {
   const t0 = performance.now();
   while (performance.now() - t0 < 1300) {
     const c = toCanvas(video, video.videoWidth, video.videoHeight, 900);
-    if (S.facing === "user") { const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const g = m.getContext("2d", { willReadFrequently: true }); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); list.push(m); } else list.push(c);
+    if (S.facing === "user") { const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const g = m.getContext("2d", { willReadFrequently: true }); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); releaseCanvas(c); list.push(rotateCanvas(m, rot)); } else list.push(rotateCanvas(c, rot));
     await sleep(60);
   }
   window.removeEventListener("devicemotion", onMotion);
@@ -3707,7 +3886,7 @@ function informe() {
     "Navegador: " + navigator.userAgent,
     `Pantalla ${screen.width}×${screen.height} a ${devicePixelRatio}x · memoria ${navigator.deviceMemory || "?"} GB · iOS ${IS_IOS} · modo poca memoria ${!!LOW_MEM}`,
     `WebGL2 ${glOk()} · WebGPU ${!!navigator.gpu} · instalada como app ${mm("(display-mode: standalone)") || !!navigator.standalone}`,
-    `Captura: modo ${S.nTarget} · cámara ${S.facing} · encendida ${!!stream} · flash ${S.flash} (${flashKind() || "no hay"})`,
+    `Captura: modo ${S.nTarget} · cámara ${S.facing} · encendida ${!!stream} · flash ${S.flash} (${flashKind() || "no hay"}) · lente ${S.lens} de ${lenses.map((l) => l.key).join("/") || "?"} · orientación ${S.orient}${tiltSide ? " (de lado)" : ""}`,
     `Edición: ${S.frames.length} vistas · ${d ? "IA, movimiento " + d.motion + (d.measured ? ", profundidad del iPhone" : "") + (d.M ? ", con recorte" : "") : "vistas reales" + (S.realMotion ? ", " + S.realMotion : "")} · modo ${S.mode} · película ${S.look} · ${S.speed} ms`,
     `Claude ${claudeOn() ? "activado" : "apagado"} · calidad IA ${S.hq ? "alta" : "rápida"}`,
     "Últimos avisos y errores:",
@@ -3726,6 +3905,6 @@ $("#report-btn").addEventListener("click", async () => {
   }
 });
 // Pruebas automáticas (carpeta pruebas/): con ?pruebas en la dirección se exponen funciones internas. No hay datos privados.
-if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, estimateDepth, guidedRefine, smoothBusy: () => !!smoothJob, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D };
+if (/[?&]pruebas(=|&|$)/.test(location.search)) window.__paralaje = { S, estimateDepth, guidedRefine, smoothBusy: () => !!smoothJob, informe, buildWebp, WEBP_OK, align, sequence, showTab, pickFrames, chooseFrames, useVideoFrames, setRealFrames, matchFrame, setMotion, makeDepth3D, captureRot, lensList: () => lenses };
 })();
 </script>
